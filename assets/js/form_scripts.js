@@ -17,7 +17,7 @@ function backtoLogin(){
 $("#signInForm").on('submit',(function(e) {
       $("#ProcessGif").html('<img src="<?php echo base_url() ?>assets/img/loader.GIF"/>');
         var siEmail = $('#siEmail').val();
-        var siPswd = $('#siPswd').val();
+        // var siPswd = $('#siPswd').val();
         $.ajax({
             url: "signin",
             type: "POST",

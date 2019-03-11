@@ -5,8 +5,8 @@ RewriteRule ^(.*)$ index.php/$1 [L]
 
 
 
-RewriteCond %{HTTPS} !=on
-RewriteRule ^/?(.*) https://%{SERVER_NAME}/$1 [R,L]
+#RewriteCond %{HTTPS} !=on
+#RewriteRule ^/?(.*) https://%{SERVER_NAME}/$1 [R,L]
 
 #RewriteCond %{HTTP_HOST} ^dizcovery\.network [NC]
 

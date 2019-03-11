@@ -12,9 +12,12 @@ class Index extends My_Controller {
   }
 
 	public function home() {
-		$this->header($this->site_name." | Free and Easy to use football/soccer data API ");
-		$this->load->view('index');
-		$this->load->view('footer');
+		// $this->header($this->site_name." | Free and Easy to use football/soccer data API ");
+    $data['nextUrl'] = 'signin';
+    $session_data = array('nextUrl'=>'signin');
+    $this->session->set_userdata($session_data);
+		$this->load->view('index', $data);
+		// $this->load->view('footer');
 	}
 	
 	public function contact() {
@@ -42,28 +45,35 @@ class Index extends My_Controller {
 	public function signin() {
 		$this->load->helper('form');
 	    $this->load->library('form_validation');
-	    $this->form_validation->set_rules('siEmail', 'Email', 'required');
-	    $this->form_validation->set_rules('siPswd', 'Password', 'required');
-
+	 $email = $this->input->post('message', true);
+    $this->form_validation->set_rules('message', 'Email', 'valid_email|required');
 	    if ($this->form_validation->run() === FALSE)
 	    {   
-    		echo "<div class='alert alert-danger'>".validation_errors()."</div>";
-	        
+    		 
+        $data = array("email"=>"Oh oh, that does not look like an email to me, wanna try again?");   
+         echo json_encode($data);
 	    }
     	else {
-    			$email = $this->input->post('siEmail', true);
-			    $password = hash('ripemd128', $this->input->post('siPswd', true));
+    			$email = $this->input->post('message', true);
+			    // $password = hash('ripemd128', $this->input->post('siPswd', true));
 
-			    $query = $this->db->get_where('users', array('user_email' => $email, 'user_pswd' => $password));
+			    $query = $this->db->get_where('users', array('user_email' => $email));
 
 			    $result = $query->result();
 
 			    if($result) {
-			    $session_data = array('email' => $email, 'loggedin' => TRUE);
-				$this->session->set_userdata($session_data);
+				$this->session->set_userdata(array('nextUrl'=>'login'));
 				echo "true";
 			  } 
-			    else { echo "<p class='alert alert-danger'>Invalid Login Details</p>";}
+			    else { 
+            $data = array("feedback"=>[
+              "s"=>"Looks like your first time here huh, cos the email '$email' is not in my records.", 
+              "b" => "If you made a mistake entering the email address simply reply with 'edit' (without the qoutes).", 
+              "c" => "If this is your first time or you want to create a new account, simply reply with 'yes' (without quotes) and I will create a new account for you. "],
+              "nextUrl"=>"register"
+            );
+            echo  json_encode($data);
+          }
     		}
 	    }
 
@@ -82,7 +92,7 @@ class Index extends My_Controller {
 	    if ($this->form_validation->run() === FALSE)
 	    {
 	        
-    		echo "<div class='alert alert-danger'>".validation_errors()."</div>";
+    		echo "Please Reply with Edit";
 
 	    }
 	    else

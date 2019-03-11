@@ -1,201 +1,177 @@
-<section class="probootstrap-hero">
-      <div class="container">
-        <div class="row">
-          <div class="col-md-8 col-md-offset-2 col-sm-8 col-sm-offset-2 text-center probootstrap-hero-text pb0 probootstrap-animate" data-animate-effect="fadeIn">
-            <h1>Easy and Affordable Football Data API!</h1>
-            <p>Whatever your budget or usecase, Easy Football API (EFA) should be affordable, easy and a breeze to implement.</p>
-            <p>
-              <a href="#" class="btn btn-primary btn-lg" data-toggle="modal" data-target="#signupModal">Signup Now</a>
-              <a href="#" class="btn btn-primary btn-ghost" data-toggle="modal" data-target="#signupModal">Try it for free</a>
-            </p>
-          </div>
-        </div>
-      </div>
-    </section>
+<!doctype html>
+<html lang="en">
+  <head>
+    <!-- Required meta tags -->
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 
-    <section class="probootstrap-section probootstrap-bg-white probootstrap-zindex-above-showcase">
-      <div class="container">
-        <div class="row">
-          <div class="col-md-9 col-md-offset-2 text-center section-heading probootstrap-animate" data-animate-effect="fadeIn">
-            <h2>The EFA Difference</h2>
-            <p class="lead">Why another Football API? Well I love the game, and what else? It is difficult to find a single Easy Football API that is easy to use and implement, affordable and comprehensive in one package. So we created EFA to solve this problem; checkout the features below</p>
-          </div>
-        </div>
-        <!-- END row -->
-        <div class="row probootstrap-gutter60">
-          <div class="col-md-4 probootstrap-animate" data-animate-effect="fadeInLeft">
-            <div class="service text-center">
-              <div class="icon"><i class="icon-html-five"></i></div>
-              <div class="text">
-                <h3>Multiple Formats</h3>
-                <p>EFA comes ready with Seven (7) Data formats: JSON, XML, CSV, SERIALIZED, ARRAY, HTML and PHP. All you need do is specify the format with your API call</p>
-              </div>  
-            </div>
-          </div>
-          <div class="col-md-4 probootstrap-animate" data-animate-effect="fadeIn">
-            <div class="service text-center">
-              <div class="icon"><i class="icon-happy"></i></div>
-              <div class="text">
-                <h3>Easy to Implement</h3>
-                <p>EFA presents a simple and easy way to integrate the API in your application within a really short time - ether you are an expert or a novice.</p>
-              </div>
-            </div>
-          </div>
-          <div class="col-md-4 probootstrap-animate" data-animate-effect="fadeInRight">
-            <div class="service text-center">
-              <div class="icon"><i class="icon-globe"></i></div>
-              <div class="text">
-                <h3>World Wide Coverage</h3>
-                <p>EFA has about 500 competitions from all over the world. From club compeitions in Afghanistan to European Champions League and international friendlies.</p>
-              </div>
-            </div>
-          </div>
+    <!-- Bootstrap CSS -->
+    <link rel="stylesheet" href="<?php echo base_url()?>assets/css/bootstrap.min.css" >
+<link rel='stylesheet prefetch' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.6.2/css/font-awesome.min.css'>
+    <link rel="stylesheet" type="text/css" href="<?php echo base_url()?>assets/main.css">
+<link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:400,600,700,300' rel='stylesheet' type='text/css'>
 
-          <div class="col-md-4 probootstrap-animate" data-animate-effect="fadeInLeft">
-            <div class="service text-center">
-              <div class="icon"><i class="icon-coin-dollar"></i></div>
-              <div class="text">
-                <h3>Free/Affordable Pricing</h3>
-                <p>Test our full pricing for 30 Days and pay just $50 monthly or use our Free Plan for as long as you want.</p>
-              </div>  
-            </div>
-          </div>
-          <div class="col-md-4 probootstrap-animate">
-            <div class="service text-center">
-              <div class="icon"><i class="icon-wordpress"></i></div>
-              <div class="text">
-                <h3>Widgets and Plugins</h3>
-                <p>Don't want to touch any code? Our Wordpress plugins and HTML widgets allow you to use our API on your website or application without writing any code.</p>
-              </div>
-            </div>
-          </div>
-          <div class="col-md-4 probootstrap-animate" data-animate-effect="fadeInRight">
-            <div class="service text-center">
-              <div class="icon"><i class="icon-embed2"></i></div>
-              <div class="text">
-                <h3>Custom Integration</h3>
-                <p>Need help with using our API or want a custom endpoint? We will be glad to help. <a href="/contact-us">Send us</a> a message and we will reply ASAP. </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
+    <title>CV Bot | Caht to create your CV!</title>
+  </head>
+  <body>
+<div class="jumbotron m-0 p-0 bg-transparent">
+    <div class="row m-0 p-0 position-relative">
+      <div class="col-12 p-0 m-0 position-absolute" style="right: 0px;">
+      <div class="card border-0 rounded" id="frame">
 
-    <section class="probootstrap-hero" id="pricing">
-      <div class="container">
-        <div class="row">
-          <div class="col-md-8 col-md-offset-2 col-sm-8 col-sm-offset-2 text-center probootstrap-hero-text probootstrap-animate" data-animate-effect="fadeIn">
-            <h1>Pricing </h1>
-             <p class="lead">One of the reasons we created EFA is because of the cost of accessing a complete and wholesome Easy Football API. 
-          </p>
+       <div class="card-header p-1 bg-light border border-top-0 border-left-0 border-right-0" style="color: rgba(96, 125, 139,1.0);">
+        
+        <img class="rounded float-left" style="width: 50px; height: 50px;" src="<?php echo base_url()?>assets/imgs/cvdroid.png" />
+        
+        <h6 class="float-left" style="margin: 0px; margin-left: 10px;">
+          <a href="<?php echo base_url()?>"> CV BOT</a> <i class="fa fa-check text-primary" title="Onaylanmış Hesap!" aria-hidden="true"></i> </br>
+          <small> Lets's Chat and I will Make you a CV</small>
+        </h6>
+          
+          <div class="dropdown show">
+
+            <a id="dropdownMenuLink" data-toggle="dropdown" class="btn btn-sm float-right text-secondary" role="button"><h5><i class="fa fa-ellipsis-h" title="Ayarlar!" aria-hidden="true"></i>&nbsp;</h5>
+            </a>
+
+          <div class="dropdown-menu dropdown-menu-right border p-0" aria-labelledby="dropdownMenuLink">
             
-         For Starters we offer a <b>FREE</b> package that allows you access major leagues and competitions as well as relevant data while the <b>STANDARD</b> at &#163;50/month and <b>PREMIUM</b> at &#163;100/Month gives you unlimited access to all our resources.  see <a href="coverage"> coverage table </a> for the different resources available for each package.  
-         <!-- Our pricing may change depending on the number of users we have compared to the cost of server and code maitenance -->
+            <a class="dropdown-item p-2 text-secondary" href="#"> <i class="fa fa-user m-1" aria-hidden="true"></i> Profile 
+            </a>
+            <hr class="my-1"></hr>
+            <a class="dropdown-item p-2 text-secondary" href="#"> <i class="fa fa-trash m-1" aria-hidden="true"></i> Delete 
+            </a>
+
+          </div>
+          </div>
+          
+       </div>
+      
+        <div class="card messages bg-sohbet border-0 m-0 p-0" style="height: 100vh;">
+          <div id="sohbet" class="card border-0 m-0 p-0 position-relative bg-transparent" style="overflow-y: auto; height: 100vh;">
+        
+          
+          
+          <div class="sent p-2 m-0 position-relative" data-is="Sophia">
+          
+            <p class="float-left sohbet2"> Welcome to CV bot, am Sophie; am here to help you create your awesome CV/Resume! </p>
+            
+          </div>
+
+          <div class="sent p-2 m-0 position-relative" data-is="Sophia">
+          
+            <p class="float-left sohbet2"> I will ask you a few questions, just reply me correctly and your CV/Resume will be ready as soon as we are done. Please avoid using short-hand as I will not edit or correct anything you send. </p>
+            
+          </div>
+
+
+          <div class="sent p-2 m-0 position-relative" data-is="Sophia">
+          
+            <p class="float-left sohbet2"> Please enter your email address let me check if I have your records.</p>
+            
+          </div>
+          
+          
+
           </div>
         </div>
-      </div>
-    </section>
 
-    <section class="probootstrap-section probootstrap-bg-white probootstrap-pricing-table">
-      <div class="container">
-        <div class="row probootstrap-gutter0">
-          <div class="col-md-3 probootstrap-pricing-wrap">
-            <div class="probootstrap-pricing probootstrap-animate" data-animate-effect="fadeIn">
-
-              <h3>FREE</h3>
-              <div class="probootstrap-price-wrap">
-                <span class="probootstrap-price">&#163;0.00</span>
-                <span class="probootstrap-price-per-month">per month</span>
-              </div>
-              <ul>
-                <li>20 competitions</li>
-                <li> Fixtures </li>
-                <li> Results </li>
-                <li> Livescores </li>
-                <li> 20 calls per minute</li>
-              </ul>
-
-              <p><?php if($this->session->loggedin){?>
-                <a href="<?=base_url()?>upgrade" class="btn btn-primary btn-lg">Upgrade</a>
-                <?php } else {?>
-                  <a href="#" data-toggle="modal" data-target="#signupModal" class="btn btn-primary btn-lg">Signup Now</a>
-                <?php } ?>
-              </p>
-
-            </div>
-          </div>
-          <div class="col-md-3 probootstrap-pricing-wrap">
-            <div class="probootstrap-pricing popular probootstrap-animate" data-animate-effect="fadeIn">
-
-              <h3>Standard</h3>
+        <div class="w-100 card-footer p-0 bg-light border border-bottom-0 border-left-0 border-right-0">
+        
+          <form class="m-0 p-0" action="" method="POST" autocomplete="off" id="msgForm">
+    
+            <div class="row m-0 p-0">
+            <div class="col-9 m-0 p-1">
+            
+              <input id="message" class="mw-100 border rounded form-control" type="text" name="message" title="Type a message..." placeholder="Type a message..." required>
+              <input type="hidden" value="signin" id="nextUrl">
               
-              <div class="probootstrap-price-wrap">
-                <span class="probootstrap-price">&#163;49.99</span>
-                <span class="probootstrap-price-per-month">per month</span>
-              </div>
-              <ul>
-                <li>120 competitions</li>
-                <li> Fixtures </li>
-                <li> Results </li>
-                <li> Livescores </li>
-                <li> 30 calls per minute</li>
-              </ul>
-
-               <p><?php if($this->session->loggedin){?>
-                <a href="<?=base_url()?>upgrade" class="btn btn-primary btn-lg">Subscribe</a>
-                <?php } else {?>
-                  <a href="#" data-toggle="modal" data-target="#signupModal" class="btn btn-primary btn-lg">Signup Now</a>
-                <?php } ?>
-              </p>
-
             </div>
-          </div>
-           <div class="col-md-3 probootstrap-pricing-wrap">
-            <div class="probootstrap-pricing popular probootstrap-animate" data-animate-effect="fadeIn">
-
-              <h3>Premium <span>Recommended</span></h3>
-              
-              <div class="probootstrap-price-wrap">
-                <span class="probootstrap-price">&#163;99.99</span>
-                <span class="probootstrap-price-per-month">per month</span>
-              </div>
-              <ul>
-                <li>All competitions</li>
-                <li> Fixtures </li>
-                <li> Results </li>
-                <li> Livescores </li>
-                <li>60 calls per minute</li>
-              </ul>
-
-              <p><?php if($this->session->loggedin){?>
-                <a href="<?=base_url()?>upgrade" class="btn btn-primary btn-lg">Subscribe</a>
-                <?php } else {?>
-                  <a href="#" data-toggle="modal" data-target="#signupModal" class="btn btn-primary btn-lg">Signup Now</a>
-                <?php } ?>
-              </p>
-
+            <div class="col-3 m-0 p-1">
+            
+              <button class="submit btn btn-outline-secondary rounded border w-100" title="Gönder!" style="padding-right: 16px;"><i class="fa fa-paper-plane" aria-hidden="true"></i></button>
+                  
             </div>
-          </div>
-          <div class="col-md-3 probootstrap-pricing-wrap">
-            <div class="probootstrap-pricing probootstrap-animate" data-animate-effect="fadeIn">
-
-              <h3>Custom</h3>
-              <div class="probootstrap-price-wrap">
-                <span class="probootstrap-price">Contact</span>
-                <span class="probootstrap-price-per-month">For Price</span>
-              </div>
-              <ul>
-                <li>More Competitions?</li>
-                <li>Custom API Endpoints?</li>
-                <li>More Calls?</li>
-              </ul>
-
-              <p><a href="contact" class="btn btn-primary btn-lg">Contact Us</a></p>
-
             </div>
-          </div>
+        
+        </form>
+          
         </div>
-        <!-- END row -->
+
       </div>
-    </section>
+      </div>
+      
+    </div>
+    </div>
+
+    <script src="<?php echo base_url()?>assets/js/jquery.min.js"></script>
+      <script src="<?php echo base_url()?>assets/js/popper.min.js" ></script>
+      <script src="<?php echo base_url()?>assets/js/bootstrap.min.js" ></script>
+      <script src="<?php echo base_url()?>assets/scripts.js"></script>   
+      <script type="text/javascript">
+        $("#sohbet").animate({ scrollTop: $(document).height() }, "fast");
+
+
+function newMessage() {
+  message = $("#message").val();
+  nextUrl = $("#nextUrl").val();
+  if($.trim(message) == '') {
+    return false;
+  }
+  $('<div class="replies p-2 m-0 position-relative" data-is="You - '+getChatTime()+'"><p class="float-right">' + message + ' </p></div>').appendTo($('#sohbet'));
+  $('#message').val(null);
+  $("#sohbet").animate({ scrollTop: $(document).height() }, "fast");
+// $("#msgForm").on('submit',(function(e) {
+
+   $.post(nextUrl,
+        {message: message}).
+
+        done(function(data){
+        // console.log(data);
+              // alert(data);
+              var dat = JSON.parse(data)
+              // alert(dat.nextUrl);
+              var feedback = dat.feedback;
+            
+        for (var i in feedback) {
+             $('<div class="sent p-2 m-0 position-relative" data-is="Sophia - '+getChatTime()+'"><p class="float-left sohbet2">' + feedback[i] + ' </p></div>').appendTo($('#sohbet'));
+        $('#message').val(null);
+        $("#sohbet").animate({ scrollTop: $(document).height() }, "fast"); 
+        };
+
+            })
+
+      .fail(function(data){
+              // alert(data);
+            
+             $('<div class="sent p-2 m-0 position-relative" data-is="Sophia - '+getChatTime()+'"><p class="float-left sohbet2">Am having some issues connecting to my server, please ensure you have an active connection </p></div>').appendTo($('#sohbet'));
+        $('#message').val(null);
+        $("#sohbet").animate({ scrollTop: $(document).height() }, "fast");  
+            });
+};
+
+$('.submit').click(function() {
+  newMessage();
+});
+
+$(window).on('keydown', function(e) {
+  if (e.which == 13) {
+    newMessage();
+    return false;
+  }
+});
+function getChatTime(){
+var date = new Date();
+  var hours = date.getHours();
+  var minutes = date.getMinutes();
+  var ampm = hours >= 12 ? 'PM' :'AM';
+  hours = hours % 12;
+  hours = hours ? hours : 12; // the hour '0' should be '12'
+  minutes = minutes < 10 ? '0'+minutes : minutes;
+  var strTime = hours + ':' + minutes + ' ' + ampm;
+  return strTime;
+}
+
+      </script>
+  </body>
+
+</html>
