@@ -3,14 +3,25 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 
 $route['default_controller'] = 'index/home';
 $route['home'] = 'index/home';
-$route['coverage'] = 'index/coverage';
+$route['cv_old_new'] = 'index/cv_old_new_post';
 $route['logout'] = 'index/logout';
 $route['contact'] = 'index/contact';
 $route['register'] = 'index/register';
 $route['signin'] = 'index/signin';
 $route['forgot'] = 'index/forgot_password';
+$route['get_name'] = 'index/name_get';
+$route['verify_code'] = 'index/verify_get';
+$route['create_password'] = 'index/password_get';
 $route['reset'] = 'index/reset';
 $route['documentation'] = 'index/docs';
+$route['login_now'] = 'index/login_get';
+$route['user_cv_preview'] = 'index/user_cv_preview_get';
+$route['create_new_cv'] = 'index/create_new_cv_post';
+$route['test'] = 'index/check_last_id';
+$route['new_cv_parser/(:any)/(:any)/(:any)'] = 'index/new_cv_parser_post';
+$route['new_cv_parser/(:any)/(:any)'] = 'index/new_cv_parser_post';
+$route['preview_cv'] = 'index/preview_cv_post';
+$route['preview_cv/(:any)'] = 'index/preview_cv_post';
 
 $route['verify'] = 'dashboard/verify';
 $route['dashboard'] = 'dashboard/profile';

@@ -1,6 +1,7 @@
 {
     "require": {
         "fabpot/goutte": "^3.2",
-        "guzzlehttp/guzzle": "^6.3"
+        "guzzlehttp/guzzle": "^6.3",
+        "dompdf/dompdf": "^0.8.3"
     }
 }

@@ -2,21 +2,29 @@
 
 defined('BASEPATH') OR exit('No direct script access allowed');
 
+// use \Dompdf\Dompdf;
 
 class Index extends My_Controller {
-
 	public function __construct() {
     parent::__construct();
     $this->load->model('Main_model');
-   
+    $this->load->model('Cv_maker_model');
+    $this->load->model('Cv_editor_model');
+    $this->load->helper('url');
   }
 
 	public function home() {
 		// $this->header($this->site_name." | Free and Easy to use football/soccer data API ");
-    $data['nextUrl'] = 'signin';
-    $session_data = array('nextUrl'=>'signin');
-    $this->session->set_userdata($session_data);
-		$this->load->view('index', $data);
+    if($this->session->loggedin){
+      $data['cvs'] = $this->Main_model->list_cvs($this->Main_model->user_id());
+      $this->load->view('loggedin', $data);
+    }
+    else{
+      $data['nextUrl'] = 'signin';
+      $session_data = array('nextUrl'=>'signin');
+      $this->session->set_userdata($session_data);
+  		$this->load->view('index', $data);
+    }
 		// $this->load->view('footer');
 	}
 	
@@ -32,7 +40,15 @@ class Index extends My_Controller {
     $this->load->view('footer');
   }
 
-
+function check_last_id(){
+  $this->load->helper('string');
+          $code = random_string('numeric', 8);
+  $this->session->set_userdata('cvd', $code);
+  echo $this->session->userdata['cvd']."->empID=";
+  echo $this->session->userdata['empId']." and emp->";
+      $e_name = $this->session->userdata['j_emp'];
+echo $e_name;
+}
 	public function coverage() {
 		$data['competitions'] = $this->Main_model->get_competitions();
 		$data['free'] = $this->db->query('SELECT pc_com_id FROM plan_competitions WHERE pc_plan ="FREE"')->result();
@@ -42,72 +58,299 @@ class Index extends My_Controller {
 		$this->load->view('footer');
 	}
 
-	public function signin() {
-		$this->load->helper('form');
-	    $this->load->library('form_validation');
-	 $email = $this->input->post('message', true);
-    $this->form_validation->set_rules('message', 'Email', 'valid_email|required');
-	    if ($this->form_validation->run() === FALSE)
-	    {   
-    		 
-        $data = array("email"=>"Oh oh, that does not look like an email to me, wanna try again?");   
+  public function check_session($ses) {
+      if($this->session->userdate[$ses]){
+        return true;
+      } else {
+        return false;
+      }
+  }    
+
+  public function new_cv_parser_post() {
+      $this->load->helper('form');
+      $this->load->library('form_validation');
+      $chat_msg = $this->input->post('message', true);
+      $cv_id = $this->session->userdata['cv_id'];  
+      $cv_sec = $this->uri->segment(3);
+      $cv_item = $this->uri->segment(2);
+      $this->Cv_maker_model->new_cv_maker($chat_msg, $cv_id, $cv_sec, $cv_item);
+    } //session found for cv
+
+
+  public function preview_cv_post() {
+    $this->load->helper('form');
+    $this->load->library('form_validation');
+    $cv_id = "4";
+     // $this->session->userdata['cv_id'];  
+    $msg = $this->input->post('message', true);
+    if(strtolower($msg)=='preview' or $cv_id>0){
+
+    $data = $this->Cv_maker_model->preview_cv($cv_id);
+           
+        // Get output html
+        // $html = $this->output->get_output();
+        
+        $this->load->library('pdf'); // change to pdf_ssl for ssl
+        $filename = $this->session->userdata['uname']."_CV";
+        $this->load->view('cv', $data); 
+        $html = $this->load->view('cv2', $data, true); 
+        // echo $html;
+        $this->dompdf->loadHtml($html);
+        
+        // (Optional) Setup the paper size and orientation
+        $this->dompdf->setPaper('letter', 'potrait');
+        
+        // Render the HTML as PDF
+        $this->dompdf->render();
+        
+        // Output the generated PDF (1 = download and 0 = preview)
+        $this->dompdf->stream("welcome.pdf", array("Attachment"=>0));
+    }
+    if(strtolower($msg)=='new'){
+    $this->cv_name_post();
+    }
+    if(strtolower($msg)=='logout'){
+    $this->logout();
+    }
+    else{
+      $data = array(
+        "feedback"=>[
+         "b"=>"Reply with 'Preview' (without quotes) to preview and download your CV/Resume ",
+              "c"=>"Want to create another one? you can do that by typing 'New' (without quotes)",
+              "d"=>"Type 'Logout' (without quotes) if you want to Sign Out now",
+            ],
+            "nextUrl"=>"cv_preview/$msg",);   
+    }
+  } //session found for cv
+
+  public function cv_name_post() {
+      $this->load->helper('form');
+      $this->load->library('form_validation');
+      $chat_msg = $this->input->post('message', true);
+      $cv_id = $this->Main_model->create_cv_name();
+      if($cv_id){
+        $this->session->set_userdata('cv_id', $cv_id);
+          $data = array(
+        "feedback"=>[
+          "a"=>"I will need you to provide me with your <b>Personal Info</b>; Make sure it is accurate and the same with what is on your certificates. as employers frown at ",
+          "e"=>"Employers are less likely to believe you when your personal information on your CV and certificates do not tally ",
+          "b"=>"What is your Surname? (Some refer to it as Last Name or Family Name)"
+        ],
+        "nextUrl"=>"new_cv_parser/l_name/bio");   
+          echo json_encode($data);
+               // $this->new_cv_parser_post($cv_id);
+
+     }
+    else {
+    $data = array(
+        "feedback"=>[
+          "a"=>"I could not create a new CV, can we try again one more time please?"
+        ],
+        "nextUrl"=>"create_new_cv");   
+       echo json_encode($data);
+     }
+  }
+    
+ 
+  public function create_new_cv_post() {
+    $this->load->helper('form');
+    $this->load->library('form_validation');
+    $chat_msg = $this->input->post('message', true);
+    if($this->session->userdata['demail']){
+      if(strtolower($chat_msg) ==='new'){
+        $this->cv_name_post();
+        exit();
+      }
+      if(strtolower($chat_msg) ==='preview'){
+      $this->preview_cv_post();
+      exit();
+      }
+      if(strtolower($chat_msg) ==='edit'){
+        $this->Cv_editor_model->edit_cv_post();
+        exit();
+      } else
+      {
+        $data = array(
+          "feedback"=>[
+            "a"=>$chat_msg ." is not a valid response. Please reply with either Edit or New"
+          ],
+          "nextUrl"=>"create_new_cv");   
          echo json_encode($data);
-	    }
-    	else {
-    			$email = $this->input->post('message', true);
-			    // $password = hash('ripemd128', $this->input->post('siPswd', true));
+         exit();
+      }
+    }//there's sessoion
+    else
+    {
+      $data = array(
+          "feedback"=>[
+            "a"=>"Unfortunately, am unable to identify you, please what's your email address?"
+          ],
+          "nextUrl"=>"signin");   
+         echo json_encode($data);
+    }
+  }
 
-			    $query = $this->db->get_where('users', array('user_email' => $email));
+  public function signin() {
+    $this->load->helper('form');
+    $this->load->library('form_validation');
+    $email = $this->input->post('message', true);
+    $session_email = array('demail'=>$email);
+    $this->session->set_userdata($session_email);
+    $this->form_validation->set_rules('message', 'Email', 'valid_email|required');
+    if ($this->form_validation->run() === FALSE)
+      {   
+        $data = array(
+          "feedback"=>[
+            "a"=>"Oh oh, that does not look like an email to me, wanna try again?"
+          ],
+          "nextUrl"=>"signin");   
+         echo json_encode($data);
+      }
+      else {
+          $email = $this->input->post('message', true);
+          // $password = hash('ripemd128', $this->input->post('siPswd', true));
 
-			    $result = $query->result();
+          $query = $this->db->get_where('users', array('user_email' => $email));
 
-			    if($result) {
-				$this->session->set_userdata(array('nextUrl'=>'login'));
-				echo "true";
-			  } 
-			    else { 
+          $result = $query->row();
+          if($result) {
+            $session_name = array('uname'=>$result->user_name, 'demail'=>$result->user_email);
+            $this->session->set_userdata($session_name);
+             $data = array("feedback"=>[
+              "s"=>"Welcome back ".$_SESSION['uname'], 
+              "b" => "Please what is your password"],
+              "nextUrl"=>"login_now"
+            );
+            echo  json_encode($data);
+          } 
+          else { 
             $data = array("feedback"=>[
               "s"=>"Looks like your first time here huh, cos the email '$email' is not in my records.", 
-              "b" => "If you made a mistake entering the email address simply reply with 'edit' (without the qoutes).", 
+              "b" => "If you made a mistake entering the email address simply reply with the correct email.", 
               "c" => "If this is your first time or you want to create a new account, simply reply with 'yes' (without quotes) and I will create a new account for you. "],
               "nextUrl"=>"register"
             );
             echo  json_encode($data);
           }
-    		}
-	    }
+        }
+      }
 
-	public function register(){
-	    $this->load->helper('form');
-	    $this->load->library('form_validation');
+	public function login_get() {
+    $this->load->helper('form');
+    $this->load->library('form_validation');
+    $pswd = $this->input->post('message', true);
+    $email = $_SESSION['demail'];
+    if($pswd==="FP"){
+      if($this->Main_model->reset_pass($email)){
+      $data = array("feedback"=>[
+              "s"=>"Hi '$this->session->uname', sorry to know you forgot your password", 
+              "b" => "Please check your email and enter the 8 digit code sent to you as a reply below", 
+              "c" => "Dont forget to check your SPAM or JUNK folders"],
+              "nextUrl"=>"reset"
+            );
+            echo  json_encode($data);
+          }//sent email 
+          else{
+            $data = array("feedback"=>[
+              "s"=>"I am not sure what happened, but I was unable to send an email to you.", 
+              "b" => "Please check your internet connection and try again"], 
+              "nextUrl"=>"login_now"
+            );
+            echo  json_encode($data);
 
-	    // $data['title'] = 'Create a news item';
+          }//couldnt send email
 
-	    $this->form_validation->set_rules('suEmail', 'Email', 'required|valid_email|is_unique[users.user_email]',
-			array('is_unique' => 'This  %s is already registered, Please signin instead!')
-			);
-	    $this->form_validation->set_rules('suName', 'Name', 'required');
-	    $this->form_validation->set_rules('suPswd', 'Password', 'required');
+    }//Request to reset password
+    else {
+    $this->form_validation->set_error_delimiters('', '');
+    $this->form_validation->set_rules('message', 'Password', 'trim|required|min_length[6]|max_length[32]');
+    if ($this->form_validation->run() === FALSE)
+      {   
+        $erros[] = validation_errors();
+        $data = array(
+          "feedback"=>$erros,
+          "nextUrl"=>"login_now");   
+         echo json_encode($data);
+      }
+      else {
+          $password = hash('ripemd128', $pswd);
 
-	    if ($this->form_validation->run() === FALSE)
-	    {
-	        
-    		echo "Please Reply with Edit";
+          $query = $this->db->get_where('users', array('user_email' => $email, 'user_pswd'=>$password));
 
-	    }
-	    else
-	    {
-		    $name = $this->input->post('suName', true);
-		    $email = $this->input->post('suEmail', true);
-		    $password = hash('ripemd128', $this->input->post('suPswd', true));
-		    $this->load->helper('string');
-		    $this->load->library('email');
-		    $this->load->library('user_agent');       
-			$code = random_string('alnum', 8);
-		     $subject = $name.' Verify Your Easy Football API Account ';
-  $from_name = 'Timchosen From EFA';
-          // Get full html:
+          $result = $query->row();
+
+          if($result) {
+            $this->session->set_userdata('loggedin', TRUE);
+            $cvs = $this->Main_model->list_cvs($result->user_id);
+            if($cvs->num_rows()>0){
+             
+              $data = array("feedback"=> [
+                "s"=>"GREAT, now I am sure you are ".$_SESSION['uname'], 
+                "b" => "Give me a minute let me pull up your CVs", 
+                "c" => "I found ".$cvs->num_rows()." CVs in your account",
+                "a" => "Reply with 'Edit' (without quotes) if you want to edit a CV",
+                "e" => "Reply with 'New' (without quotes) if you want to create a new CV"],
+                "nextUrl"=>"create_new_cv"
+              );
           
+            }
+            else{
+              $data = array("feedback"=>[
+                "s"=>"Welcome back ".$_SESSION['uname'], 
+                "b" => "Just a Minute let me pull up your CVs", 
+                "c" => "I found no CVs in your account",
+                "e" => "Reply with 'New' (without quotes) if you would like to create a new CV"],
+             "nextUrl"=>"create_new_cv"
+              );
+            }
+            echo  json_encode($data);
+        } 
+          else { 
+            $data = array("feedback"=>[
+              "s"=>"That password is not valid, are you sure you are really ".$this->session->userdata['uname']."?", 
+              "b" => "Please check your entry and try again. I might Block your acces if you fail to get the correct password after 3 more attempts.", 
+              "c" => "If you have forgotten your password, reply with FP and I will help you recover your password"],
+              "nextUrl"=>"login_now"
+            );
+            echo  json_encode($data);
+          }
+        }
+      }//else if no request to reset password FP
+  }
+  
+    public function name_get() {
+    $this->load->helper('form');
+    $this->load->library('form_validation');
+    $this->load->helper('string');
+    $this->load->library('email');
+    $this->load->library('user_agent');  
+    $uname = $this->input->post('message', true);
+    $session_name = array('uname'=>$uname);
+    $this->session->set_userdata($session_name);
+    $this->form_validation->set_rules('message', 'Name', 'trim|required');
+	  if ($this->form_validation->run() === FALSE)
+	    {   
+        $data = array(
+          "feedback"=>[
+            "a"=>"Oh oh, that does not look like a name to me, wanna try again?"
+          ],
+          "nextUrl"=>"get_name");   
+         echo json_encode($data);
+	    }
+    	else {
+        if (!isset($_SESSION['demail']) || !isset($_SESSION['uname'])){
+          $data = array(
+            "feedback"=>["s"=>"This does not happen too often, there is a problem I can't figure out, can you please start over again?"],
+          "nextUrl"=>"signin"
+            );
+          echo json_encode($data);
+        }else{
+        $email = $_SESSION['demail'];
+        $name = $_SESSION['uname'];
+        $code = random_string('numeric', 8);
+        $subject = $name. ' Verify your account on CV Bot ';
+        $from_name = 'Timchosen From CV Bot';
+          // Get full html:   
   $body = <<<DBD
     <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
     <html style="width:100%;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;padding:0;Margin:0;">
@@ -183,7 +426,7 @@ class Index extends My_Controller {
                       <td width="250" align="left" style="padding:0;Margin:0;"> 
                        <table width="100%" cellspacing="0" cellpadding="0" style="mso-table-lspace:0pt;mso-table-rspace:0pt;border-collapse:collapse;border-spacing:0px;"> 
                          <tr style="border-collapse:collapse;"> 
-                          <td class="es-infoblock" align="left" style="padding:0;Margin:0;line-height:14px;font-size:12px;color:#CCCCCC;"> <p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:12px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:14px;color:#CCCCCC;">Verify your Easy Football API account<br></p> </td> 
+                          <td class="es-infoblock" align="left" style="padding:0;Margin:0;line-height:14px;font-size:12px;color:#CCCCCC;"> <p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:12px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:14px;color:#CCCCCC;">Verify your account on CV Bot</p> </td> 
                          </tr> 
                        </table> </td> 
                      </tr> 
@@ -194,32 +437,12 @@ class Index extends My_Controller {
                       <td width="250" align="left" style="padding:0;Margin:0;"> 
                        <table width="100%" cellspacing="0" cellpadding="0" style="mso-table-lspace:0pt;mso-table-rspace:0pt;border-collapse:collapse;border-spacing:0px;"> 
                          <tr style="border-collapse:collapse;"> 
-                          <td class="es-infoblock" align="right" style="padding:0;Margin:0;line-height:14px;font-size:12px;color:#CCCCCC;"> <p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:12px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:14px;color:#CCCCCC;"> </p> </td> 
+                          <td class="es-infoblock" align="right" style="padding:0;Margin:0;line-height:14px;font-size:12px;color:#CCCCCC;"> <p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:12px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:14px;color:#CCCCCC;"><br></p> </td> 
                          </tr> 
                        </table> </td> 
                      </tr> 
                    </table> 
                    <!--[if mso]></td></tr></table><![endif]--> </td> 
-                 </tr> 
-               </table> </td> 
-             </tr> 
-           </table> 
-           <table class="es-header" cellspacing="0" cellpadding="0" align="center" style="mso-table-lspace:0pt;mso-table-rspace:0pt;border-collapse:collapse;border-spacing:0px;table-layout:fixed !important;width:100%;background-color:transparent;background-repeat:repeat;background-position:center top;"> 
-             <tr style="border-collapse:collapse;"> 
-              <td class="es-adaptive" align="center" style="padding:0;Margin:0;"> 
-               <table class="es-header-body" width="600" cellspacing="0" cellpadding="0" align="center" style="mso-table-lspace:0pt;mso-table-rspace:0pt;border-collapse:collapse;border-spacing:0px;background-color:#FFFFFF;"> 
-                 <tr style="border-collapse:collapse;"> 
-                  <td align="left" style="Margin:0;padding-top:20px;padding-bottom:20px;padding-left:40px;padding-right:40px;"> 
-                   <table width="100%" cellspacing="0" cellpadding="0" style="mso-table-lspace:0pt;mso-table-rspace:0pt;border-collapse:collapse;border-spacing:0px;"> 
-                     <tr style="border-collapse:collapse;"> 
-                      <td width="520" valign="top" align="center" style="padding:0;Margin:0;"> 
-                       <table width="100%" cellspacing="0" cellpadding="0" style="mso-table-lspace:0pt;mso-table-rspace:0pt;border-collapse:collapse;border-spacing:0px;"> 
-                         <tr style="border-collapse:collapse;"> 
-                          <td class="es-m-p0l" align="center" style="padding:0;Margin:0;"> <img src="https://easyfootballapi.com/assets/img/logo@2x.png" alt="Smart home logo" title="Smart home logo" style="display:block;border:0;outline:none;text-decoration:none;-ms-interpolation-mode:bicubic;" width="118"></td> 
-                         </tr> 
-                       </table> </td> 
-                     </tr> 
-                   </table> </td> 
                  </tr> 
                </table> </td> 
              </tr> 
@@ -235,16 +458,13 @@ class Index extends My_Controller {
                       <td width="520" valign="top" align="center" style="padding:0;Margin:0;"> 
                        <table width="100%" cellspacing="0" cellpadding="0" style="mso-table-lspace:0pt;mso-table-rspace:0pt;border-collapse:collapse;border-spacing:0px;"> 
                          <tr style="border-collapse:collapse;"> 
-                          <td align="left" style="padding:0;Margin:0;"> <h2 style="Margin:0;line-height:29px;mso-line-height-rule:exactly;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;font-size:24px;font-style:normal;font-weight:normal;color:#3A832E;">Verify your Easy Football API account<br></h2> </td> 
+                          <td align="left" style="padding:0;Margin:0;"> <h2 style="Margin:0;line-height:29px;mso-line-height-rule:exactly;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;font-size:24px;font-style:normal;font-weight:normal;color:#3A832E;">Verify your account on CV Bot</h2> </td> 
                          </tr> 
                          <tr style="border-collapse:collapse;"> 
-                          <td align="left" style="padding:0;Margin:0;padding-bottom:10px;"> <p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><span style="font-size:16px;line-height:24px;"></span><br></p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><span style="font-size:16px;line-height:24px;">Hi, $name,</span></p> </td> 
+                          <td align="left" style="padding:0;Margin:0;padding-bottom:10px;"> <p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><br></p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><span style="font-size:16px;line-height:24px;">Hi, $name </span></p> </td> 
                          </tr> 
                          <tr style="border-collapse:collapse;"> 
-                          <td align="left" style="padding:0;Margin:0;"> <p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;">I am are super excited you decided to signup for Easy Football API even as we are still in our beta testing stage.This means a whole lot to me and the whole EFA Team.</p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><br></p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;">Please <a target="_blank" href="https://easyfootballapi.com/verify" style="-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;font-size:14px;text-decoration:underline;color:#3A8320;">click here</a>&nbsp; and use the code:<strong> $code </strong>to verify your account; or visit https://easyfootballapi.com/verify in your browser and enter the code to verify.</p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><br></p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;">After you have activated your account you can start using the API key that will be sent to you to access our API. You can also Login to your Dashboard to access your API Key at anytime.</p> </td> 
-                         </tr> 
-                         <tr style="border-collapse:collapse;"> 
-                          <td bgcolor="transparent" align="center" style="padding:0;Margin:0;padding-top:20px;padding-bottom:20px;"> <span class="es-button-border" style="border-style:solid;border-color:#4A7EB0;background:#3A832E none repeat scroll 0% 0%;border-width:0px;display:inline-block;border-radius:32px;width:auto;"> <a href="https://easyfootballapi.com/verify" class="es-button" target="_blank" style="mso-style-priority:100 !important;text-decoration:none;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:arial, 'helvetica neue', helvetica, sans-serif;font-size:18px;color:#FFFFFF;border-style:solid;border-color:#3A832E;border-width:10px 20px;display:inline-block;background:#3A832E none repeat scroll 0% 0%;border-radius:32px;font-weight:normal;font-style:normal;line-height:22px;width:auto;text-align:center;">Verify Email</a> </span> </td> 
+                          <td align="left" style="padding:0;Margin:0;"> <p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;">I am Timchosen, creator of CV Bot. I must tell how how excited I am that you visited and would like to create your CV/Resume using CV Bot. Please bear with me for asking you to do this verification process it helps protect my bot from being exploited and harassed by other bots .</p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><br></p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;">Please use the code:<strong> $code </strong>to verify your account&nbsp; when prompted by the bot during the chat.</p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><br></p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;">Once again, thanks for taking out time to visit, it means a whole lot to me and the entire team at CV Bot</p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><br></p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><br></p> </td> 
                          </tr> 
                        </table> </td> 
                      </tr> 
@@ -252,7 +472,7 @@ class Index extends My_Controller {
                       <td class="es-m-p0r es-m-p20b" width="520" align="center" style="padding:0;Margin:0;"> 
                        <table width="100%" cellspacing="0" cellpadding="0" style="mso-table-lspace:0pt;mso-table-rspace:0pt;border-collapse:collapse;border-spacing:0px;"> 
                          <tr style="border-collapse:collapse;"> 
-                          <td bgcolor="transparent" align="left" style="padding:10px;Margin:0;"> <p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;">You can follow and keep up with the latest updates by following me on my social channels</p> <p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><a target="_blank" href="https://twitter.com/timchosen" style="-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;font-size:14px;text-decoration:underline;color:#38761D;">Twitter</a></p> <p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><a target="_blank" href="https://linkedin.com/in/timchosen" style="-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;font-size:14px;text-decoration:underline;color:#38761D;">LinkedIn</a><br></p> <p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><a target="_blank" href="https://skype.com/timchosen" style="-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;font-size:14px;text-decoration:underline;color:#38761D;">Skype @timchosen</a></p> <p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><a target="_blank" href="https://t.me/timchosen" style="-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;font-size:14px;text-decoration:underline;color:#38761D;">Telegram</a></p> <p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><br></p> <p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;">Warmest Regards</p> <p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;">Timchosen</p> </td> 
+                          <td bgcolor="transparent" align="left" style="padding:10px;Margin:0;"> <p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;">You can follow and keep up with the latest updates by following me on my social channels</p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><a target="_blank" href="https://twitter.com/timchosen" style="-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;font-size:14px;text-decoration:underline;color:#38761D;">Twitter&nbsp;<u> </u></a></p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><a target="_blank" href="https://linkedin.com/in/timchosen" style="-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;font-size:14px;text-decoration:underline;color:#38761D;">LinkedIn</a></p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><a target="_blank" href="https://skype.com/timchosen" style="-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;font-size:14px;text-decoration:underline;color:#38761D;">Skype @timchosen</a></p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><a target="_blank" href="https://t.me/timchosen" style="-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;font-size:14px;text-decoration:underline;color:#38761D;">Telegram</a></p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><br></p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;">Warmest Regards</p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;">Timchosen</p> </td> 
                          </tr> 
                        </table> </td> 
                      </tr> 
@@ -269,36 +489,36 @@ class Index extends My_Controller {
 DBD;
        
 
-		    $ua = $this->agent->platform();
-		    $user_lang = "others";
-		    if ($this->agent->accept_lang('en'))
-			{
-			     $user_lang = "en";
-			}
+      $ua = $this->agent->platform();
+      $user_lang = "others";
+      if ($this->agent->accept_lang('en'))
+      {
+           $user_lang = "en";
+      }
 
-			if ($this->agent->accept_lang('de'))
-			{
-			     $user_lang = "de";
-			}
+      if ($this->agent->accept_lang('de'))
+      {
+           $user_lang = "de";
+      }
 
-			if ($this->agent->accept_lang('fr'))
-			{
-			     $user_lang = "fr";
-			}
+      if ($this->agent->accept_lang('fr'))
+      {
+           $user_lang = "fr";
+      }
 
-			    if ($this->agent->accept_lang('ru'))
-			{
-			     $user_lang = "ru";
-			}
+          if ($this->agent->accept_lang('ru'))
+      {
+           $user_lang = "ru";
+      }
 
-		    $creted_at = date('Y-m-d H:i:s');
+        $creted_at = date('Y-m-d H:i:s');
 
-		      //return $this->email->print_debugger();
-		          $data = array('user_name' => $name, 'user_email' => $email, 'user_agent' => $ua, 'user_pswd' => $password, 'user_status'=>'0', 'user_key'=>$code, 'user_lang'=>$user_lang, 'created_at'=>$creted_at);
-		          $q = $this->db->insert('users', $data);
-		    if($q) {
+          //return $this->email->print_debugger();
+              $data = array('user_email' => $email, 'user_name'=> $name, 'user_agent' => $ua,'user_status'=>'0', 'user_key'=>$code, 'user_lang'=>$user_lang, 'created_at'=>$creted_at);
+              $q = $this->db->insert('users', $data);
+        if($q) {
 
-		      $this->email->from('robot@easyfootabllapi.com', 'Timchosen From EFA');
+          $this->email->from('welcomebot@cvbot.com', 'Timchosen From CV Bot');
           $this->email->to($email);
           // $this->email->cc('another@another-example.com');
           // $this->email->bcc('them@their-example.com');
@@ -307,19 +527,167 @@ DBD;
           $this->email->message($body);
           $this->email->set_mailtype('html');
           $this->email->send();
-		      $session_data = array('email' => $email, 'loggedin' => TRUE, 'name' => $name);
-				$this->session->set_userdata($session_data);
-				echo "true";
-			}   
-		} 
+          $session_data = array('email' => $email, 'loggedin' => TRUE);
+          $this->session->set_userdata($session_data);
+          $data = array(
+            "feedback"=>[
+              "s"=>"Thanks ".$uname." thanks for deciding to register, at this point, I will have to await permission from my boss to proceed.",
+              "b"=> "Please check your email, there should be an email containing a verification code. Please enter it as your reply below"
+            ],
+            "nextUrl"=>"verify_code");   
+          echo json_encode($data);
+      }   
+    } 
 
+          }
+	    }
+
+	public function register(){
+	    $this->load->helper('form');
+	    $this->load->library('form_validation');
+      $chat_msg = $this->input->post('message', true);
+      if(strtolower($chat_msg)!='yes'){
+        $this->signin();
+      } else {
+        if (!isset($_SESSION['demail'])){
+	        
+    		$data = array(
+          "feedback"=>[
+            "a"=>"I am ashamed to say this, but honesty is the best policy right? Well something went wrong and I can't seem to know exactly what it is.",
+            "b"=>"Mind trying again? Please give me your email once again"
+          ],
+          "nextUrl"=>"signin");   
+         echo json_encode($data);
+
+    	    }
+    	    else
+    	    {
+    				  $data = array(
+                "feedback"=>[
+                  "b"=> "Could you please tell me your name, it can be any name; a nickname or pet name"
+                ],
+                "nextUrl"=>"get_name");   
+              echo json_encode($data);
+    			}   
+    }//if not yes
 	}//end functon
+
+
+
+public function password_get(){
+      $this->load->helper('form');
+      $this->load->library('form_validation');
+      $chat_msg = $this->input->post('message', true);
+      $this->form_validation->set_error_delimiters('', '');
+      $this->form_validation->set_rules('message', 'Password', 'trim|required|min_length[6]|max_length[32]');
+      if ($this->form_validation->run() === FALSE){
+        $data = array(
+          "feedback"=>[
+            "a"=> validation_errors(),
+            "b"=>"Please try another combination; even I can easily guess this password in a few attempts - and am not the brightest of us yet"
+          ],
+          "nextUrl"=>"create_password");   
+         echo json_encode($data);
+
+      } else {
+        if (!isset($_SESSION['demail'])){
+          
+          $data = array(
+            "feedback"=>[
+              "a"=>"I am ashamed to say this, but honesty is the best policy right? Well something went wrong and I can't seem to know exactly what it is.",
+              "b"=>"Mind trying again? Please give me your email once again"
+            ],
+            "nextUrl"=>"signin");   
+           echo json_encode($data);
+
+            }
+            else
+            {
+              $email = $_SESSION['demail'];
+              $name = $_SESSION['uname'];
+              if ($this->Main_model->pswd_set($email, $chat_msg)) {
+                  $data = array(
+                    "feedback"=>[
+                      "a"=>"AMAZING job ".$name." you have successfully secured your account",
+                      "b"=> "Shall we then get into the real business why you are here? ",
+                      "e" => "Reply with 'New' (without quotes) let's start creating your CV"
+                    ],
+                    "nextUrl"=>"create_new_cv");   
+                  echo json_encode($data);
+              }  else{
+                $data = array(
+                "feedback"=>[
+                      "a"=>"NOT AGAIN: something went wrong again ".$name.", Pleas can you try typing your password one more time?",
+                ],
+                "nextUrl"=>"create_password");   
+               echo json_encode($data);
+              } 
+            } 
+    }//if no errorsform validation
+  }//end functon
+
+
+public function verify_get(){
+      $this->load->helper('form');
+      $this->load->library('form_validation');
+      $chat_msg = $this->input->post('message', true);
+      $this->form_validation->set_error_delimiters('', '');
+      $this->form_validation->set_rules('message', 'Verification Code', 'trim|required|min_length[8]|max_length[8]|numeric');
+      if ($this->form_validation->run() === FALSE){
+        $data = array(
+          "feedback"=>[
+            "a"=> form_error('message'),
+            "b"=>"Mind trying again? Please enter the verification code sent to your email"
+          ],
+          "nextUrl"=>"verify_code");   
+         echo json_encode($data);
+
+      } else {
+        if (!isset($_SESSION['demail'])){
+          
+          $data = array(
+            "feedback"=>[
+              "a"=>"I am ashamed to say this, but honesty is the best policy right? Well something went wrong and I can't seem to know exactly what it is.",
+              "b"=>"Mind trying again? Please give me your email once again"
+            ],
+            "nextUrl"=>"signin");   
+           echo json_encode($data);
+
+            }
+            else
+            {
+              $email = $_SESSION['demail'];
+                        //return $this->email->print_debugger();
+                $vq = $this->db->query('SELECT * FROM users WHERE user_email = "'.$email.'" AND user_key="'.$chat_msg.'"')->result();
+              if($vq) {
+                if ($this->Main_model->verify_code()) {
+
+                  $data = array(
+                    "feedback"=>[
+                      "a"=>"GREAT you have successfully verified your email. Let's now setup your password.",
+                      "b"=> "Please choose a password that is not so easy to guess, there are quite some mean bots out here on the web seeking weak passwords to hack. "
+                    ],
+                    "nextUrl"=>"create_password");   
+                  echo json_encode($data);
+                }
+              }  else{
+                $data = array(
+                "feedback"=>[
+                  "b"=>"That does not match with the record I have, mind trying again? Please enter the verification code sent to your email"
+                ],
+                "nextUrl"=>"verify_code");   
+               echo json_encode($data);
+              } 
+            } 
+    }//if no errorsform validation
+  }//end functon
+
 
 
 
 public function logout() {
 
-		$data = array('email', 'loggedin');
+		$data = array('demail', 'loggedin');
 		$this->session->unset_userdata($data);
 
 		redirect('home');
@@ -341,51 +709,28 @@ public function logout() {
 		}
     
 
-	public function forgot_password() {
-		$this->load->helper('form');
-	    $this->load->library('form_validation');
-	    $this->form_validation->set_rules('rEmail', 'Email', 'required');
-	    if ($this->form_validation->run() === FALSE)
-	    {   
-    		echo "<div class='alert alert-danger'>".validation_errors()."</div>";
-	        
-	    }
-    	else {
-    			$email = $this->input->post('rEmail', true);
-			    $query = $this->db->get_where('users', array('user_email' => $email));
-			    $result = $query->result();
-			    if($result) {
-				if($this->Main_model->reset_pass($email)){
-					echo "<p class='alert alert-success'>Please check your email, we have sent you instructions on how to recover your account</p>";
-				}else{
-					echo "<p class='alert alert-danger'>Could Not Send Email At this Time</p>";
-				}
-			  } 
-			    else { echo "<p class='alert alert-danger'>No record was found for the Email Address Have you registered? </p>";
-				}
-    		}
-	    }
-
-
 	public function reset() {
-		if($this->session->userdata('loggedin')){
-       redirect(site_url('dashboard'));
-					
-        }
-		$this->header('Reset Password');
-		$data['site_name'] = $this->site_name;
-		$this->form_validation->set_rules('code', 'Reset code', 'required|min_length[8]|callback_check_code_exists');
-		$this->form_validation->set_rules('password', 'Password', 'trim|required');
-		$this->form_validation->set_rules('c_password', 'Repeat Password', 'required|matches[password]');
+		$this->load->helper('form');
+    $this->load->library('form_validation');
+		$this->form_validation->set_rules('message', 'Reset Code', 'required|min_length[8]|callback_check_code_exists');
 		if ($this->form_validation->run()) {
 			if ($this->Main_model->reset()) {
-		$this->session->set_flashdata("msg","Password Changed successfully."); 
+		    $data = array(
+                "feedback"=>[
+                  "b"=>"Common now, that was not so difficult right. You have changed your password successfully",
+                  "a"=>"Lets now see if you can login, please enter the new password"
+                ],
+                "nextUrl"=>"login_now");   
+               echo json_encode($data);
 			}else {
-				$this->session->set_flashdata("msg","Error in Changing password."); 
+				$data = array(
+                "feedback"=>[
+                  "b"=>"OOPPZZ, now this is why humans are better at stuff like this, I have no idea what went wrong but i was unable to reset the password",
+                  "a"=>"Can you try again one more time please?"
+                ],
+                "nextUrl"=>"reset");    
 			}
 		}
-			$this->load->view('reset', $data);
-			$this->load->view('footer');
 		}
 
 		public function change_password() {
@@ -424,7 +769,7 @@ public function logout() {
 
 
  public function check_code_exists($str){
-            $query =  $this->db->get_where('users', array('user_code'=>$str));
+            $query =  $this->db->get_where('users', array('user_key'=>$str));
 		if ($query->result()==NULL){
              $this->form_validation->set_message('check_code_exists', 'The Reset %s you entered is not valid. Please check and try again');
 			return FALSE;
@@ -433,8 +778,6 @@ public function logout() {
 			return TRUE;
 		}
     }
-
-
 
 }///end classs
 

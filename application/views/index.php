@@ -11,7 +11,7 @@
     <link rel="stylesheet" type="text/css" href="<?php echo base_url()?>assets/main.css">
 <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:400,600,700,300' rel='stylesheet' type='text/css'>
 
-    <title>CV Bot | Caht to create your CV!</title>
+    <title>CV Bot | Chat to create your CV!</title>
   </head>
   <body>
 <div class="jumbotron m-0 p-0 bg-transparent">
@@ -24,9 +24,18 @@
         <img class="rounded float-left" style="width: 50px; height: 50px;" src="<?php echo base_url()?>assets/imgs/cvdroid.png" />
         
         <h6 class="float-left" style="margin: 0px; margin-left: 10px;">
-          <a href="<?php echo base_url()?>"> CV BOT</a> <i class="fa fa-check text-primary" title="Onaylanmış Hesap!" aria-hidden="true"></i> </br>
+          <a href="<?php echo base_url()?>" > CV BOT</a> <i class="fa fa-check text-primary" title="Quick CV BOT" aria-hidden="true"></i> <br>
           <small> Lets's Chat and I will Make you a CV</small>
         </h6>
+           <h6 class="float-right" style="top:5px; position: absolute; float: right; right:55px">
+            <a href="<?php echo base_url()?>" style="margin-right: 10px"> About</a> 
+            <i class="fa fa-user text-primary" title="Quick CV BOT" aria-hidden="true"></i> 
+            <a href="<?php echo base_url()?>" style="margin-right: 10px"> Pricing</a> 
+            <i class="fa fa-user text-primary" title="Quick CV BOT" aria-hidden="true"></i> 
+            <a href="<?php echo base_url()?>" style="float-right"> Contact</a> 
+            <i class="fa fa-send text-primary" title="Quick CV BOT" aria-hidden="true"></i>             
+          </h6>
+        
           
           <div class="dropdown show">
 
@@ -108,7 +117,6 @@
       <script src="<?php echo base_url()?>assets/js/bootstrap.min.js" ></script>
       <script src="<?php echo base_url()?>assets/scripts.js"></script>   
       <script type="text/javascript">
-        $("#sohbet").animate({ scrollTop: $(document).height() }, "fast");
 
 
 function newMessage() {
@@ -119,34 +127,32 @@ function newMessage() {
   }
   $('<div class="replies p-2 m-0 position-relative" data-is="You - '+getChatTime()+'"><p class="float-right">' + message + ' </p></div>').appendTo($('#sohbet'));
   $('#message').val(null);
-  $("#sohbet").animate({ scrollTop: $(document).height() }, "fast");
+  // $("#sohbet").animate({ scrollTop: $(document).height() }, "fast");
 // $("#msgForm").on('submit',(function(e) {
 
    $.post(nextUrl,
-        {message: message}).
+        {message: message})
 
-        done(function(data){
+        .done(function(data){
         // console.log(data);
               // alert(data);
               var dat = JSON.parse(data)
               // alert(dat.nextUrl);
-              var feedback = dat.feedback;
-            
+              var feedback = dat.feedback;           
         for (var i in feedback) {
              $('<div class="sent p-2 m-0 position-relative" data-is="Sophia - '+getChatTime()+'"><p class="float-left sohbet2">' + feedback[i] + ' </p></div>').appendTo($('#sohbet'));
-        $('#message').val(null);
-        $("#sohbet").animate({ scrollTop: $(document).height() }, "fast"); 
         };
+          $('#nextUrl').val(dat.nextUrl);
+          $("#sohbet").animate({ scrollTop: 100000000000000000000000000000000000000 }, "slow"); 
 
-            })
+      })
 
       .fail(function(data){
               // alert(data);
-            
              $('<div class="sent p-2 m-0 position-relative" data-is="Sophia - '+getChatTime()+'"><p class="float-left sohbet2">Am having some issues connecting to my server, please ensure you have an active connection </p></div>').appendTo($('#sohbet'));
-        $('#message').val(null);
-        $("#sohbet").animate({ scrollTop: $(document).height() }, "fast");  
+        // $("#sohbet").animate({ scrollTop: $(document).height() }, "fast");  
             });
+          $("#sohbet").animate({ scrollTop: 100000000000000000000000000000000000000 }, "slow"); 
 };
 
 $('.submit').click(function() {
