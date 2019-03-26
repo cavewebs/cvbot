@@ -51,7 +51,7 @@ class Dashboard extends My_Controller {
 		$this->load->view('footer');
 		
 	}
-
+ 
 
 	public function verify() {
 		//$this->header('Forgot Password');
@@ -74,4 +74,109 @@ class Dashboard extends My_Controller {
 
 		}
 		
+
+		public function payment_success(){
+		$this->load->library('curl');
+		$this->load->helper('form');
+		$txref = $_GET['txref'];
+		echo $txref;		
+    	if ($txref) {
+			$trnrecord = $this->db->get_where('subscriptions', array('s_ref'=>$txref))->row();
+			if ($trnrecord){		
+			        $ref = $trnrecord->s_ref;
+			        $amount = $trnrecord->s_amt; //Correct Amount from Server
+			        $currency = "NGN"; //Correct Currency from Server
+			        $query = array(
+			            // "SECKEY" => "FLWSECK-e6db11d1f8a6208de8cb2f94e293450e-X",
+			            "SECKEY" => "FLWSECK-350bcf828a859c0b7b25e250aa3de337-X",
+			            "txref" => $ref
+			        );
+			        $data_string = json_encode($query);
+			                
+					// $ch = curl_init('https://ravesandboxapi.flutterwave.com/flwv3-pug/getpaidx/api/v2/verify');                                                                      
+					$ch = curl_init('https://api.ravepay.co/flwv3-pug/getpaidx/api/v2/verify');                                                                      
+			        curl_setopt($ch, CURLOPT_CUSTOMREQUEST, "POST");
+			        curl_setopt($ch, CURLOPT_POSTFIELDS, $data_string);                                              
+			        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+			        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+			        curl_setopt($ch, CURLOPT_HTTPHEADER, array('Content-Type: application/json'));
+			        $response = curl_exec($ch);
+			        $header_size = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
+			        $header = substr($response, 0, $header_size);
+			        $body = substr($response, $header_size);
+			        curl_close($ch);
+			        $resp = json_decode($response, true);
+			      	$paymentStatus = $resp['data']['status'];
+			      	$paymentRef = $resp['data']['flwref'];
+			        $chargeResponsecode = $resp['data']['chargecode'];
+              		$chargeAmount = $resp['data']['amount'];
+			        $paymentPlan = $resp['data']['paymentplan'];
+			        $chargeCurrency = $resp['data']['currency'];
+			        $startdate = $resp['data']['meta'][0]['updatedAt'];
+			        $interval = $resp['data']['meta'][0]['metavalue'];
+			      	// echo $paymentStatus = $resp['data']['meta'][0]['updatedAt'];
+			        if (($chargeResponsecode == "00" || $chargeResponsecode == "0") && ($chargeAmount == $amount)  && ($chargeCurrency == $currency)) {
+			            $s_userid = $trnrecord->s_userid;
+			            // $s_amt = $resp['data']['status'];
+			            // $s_expires  = strtotime($interval, $startdate);
+			            // $s_plan = $amount;
+			            // $s_date = $startdate;
+			            // $s_status = $paymentStatus;
+			            // $s_flwref = $paymentRef;
+			            $startdate1 = strtotime($startdate);
+			          $updateData = array(
+			            's_expires'=> date("Y-m-d h:i:s", (strtotime("+".$interval, $startdate1))),
+			            's_date'=> $startdate,
+                  		's_plan'=>$paymentPlan,
+			            's_flwref'=>$paymentRef,
+			            's_status'=> $paymentStatus
+			   			 );
+						$where = 's_id = "'.$trnrecord->s_id.'"';
+						// $updatePay = $this->db->update_string('subscriptions', $updateData, $where);
+            			$updatePay = $this->db->update('subscriptions', $updateData, $where);
+						if ($updatePay){
+						$cardDetails = array(
+			            'uc_cardno'=> $resp['data']['card']['cardBIN']." xxxx xxxx ".$resp['data']['card']['last4digits'],
+			            'uc_expiry'=> $resp['data']['card']['expirymonth']."/".$resp['data']['card']['expiryyear'],
+			            'uc_vendor'=> $resp['data']['card']['type'],
+			            'uc_lifetoken'=> $resp['data']['card']['life_time_token'],
+			            'uc_userid'=> $s_userid
+			   			 );
+						      $recordCard = $this->db->insert('user_cards', $cardDetails);
+                  $metaname = "FREE";
+                     if ($paymentPlan=='2932'){
+                      $metaname = "Basic Forever";
+                    }
+                    if ($paymentPlan=='2933'){
+                      $metaname = "Standard Forever";
+                    }
+                    if ($paymentPlan=='2934'){
+                      $metaname = "Premium Monthly";
+                    }
+                    if ($paymentPlan=='2935'){
+                      $metaname = "Premium Yearly";
+                    }
+                     if ($paymentPlan=='2937'){
+                      $metaname = "Test Weekly";
+                    }
+            $where2 = 'user_id = "'.$trnrecord->s_userid.'"';
+            $updatePlan = $this->db->update('users', array('user_plan'=>$metaname), $where2);
+						}
+						if($recordCard){
+       //        var_dump($recordCard);
+							// var_dump($updatePay);
+              // echo date("Y-m-d h:i:s", (strtotime("+".$interval, $startdate1)));
+		                redirect(site_url('dashboard?status=success'));
+						}
+			          //Give Value and return to Success page
+			        } 
+			        else {
+		                redirect(site_url('dashboard?status=faked_details&cur='.$chargeCurrency.'stt='.$paymentStatus.'ref='.$resp));
+			        }//
+			    }//if trnrecord 
+        	else{
+			redirect(site_url('dashboard?status=no_trxref'));
+        }
+    }//if trnx
+}
 }

@@ -17,6 +17,8 @@ class Index extends My_Controller {
 		// $this->header($this->site_name." | Free and Easy to use football/soccer data API ");
     if($this->session->loggedin){
       $data['cvs'] = $this->Main_model->list_cvs($this->Main_model->user_id());
+      // $u_cv_id = $this->db->get_where('user_cvs', array('uc_id'=>))
+      // $data['pending_cv'] = $this->db->get_where('cv_progress', array('cp_uc_id'=>$u_cv_id, 'cp_status'=>0))->row();
       $this->load->view('loggedin', $data);
     }
     else{

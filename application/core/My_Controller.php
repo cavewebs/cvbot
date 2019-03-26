@@ -10,8 +10,8 @@ class My_Controller extends CI_Controller {
     $this->load->helper('url');
     //$this->load->helper('captcha');
     $this->load->database();
-    $this->site_name = 'Easy Football API';
-	  $this->user = $this->session->email;
+    $this->site_name = 'QuickCV App';
+	  $this->user = $this->session->demail;
     $this->load->library('user_agent');
    //include it
     //include "captcha.php";
