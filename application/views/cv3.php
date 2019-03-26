@@ -73,6 +73,50 @@
 </tr>
 </tbody>
 </table>
-<p>&nbsp;</p>
+	<script type="text/javascript">
+				function daga(gq){
+					var q = gq;
+					if (gq == 1){
+						
+							q = 2;
+					}
+					
+					if (gq == 2){
+						q = 4;
+					}
+					
+					puyModal({title:'Choose CV Template',loadPage:'chose_design/'+q});
+				}
+				function dwnld(){
+					// var f = __filename.split(__dirname+"/").pop();
+						// alert(f);
+						$.post("download/cv3",
+						)
+
+						.done(function(data){
+						// console.log(data);
+						// alert(data);
+						var dat = JSON.parse(data)
+						// alert(dat.nextUrl);
+						var feedback = dat.feedback;           
+						for (var i in feedback) {
+						$('<div class="sent p-2 m-0 position-relative" data-is="Sophia - '+getChatTime()+'"><p class="float-left sohbet2">' + feedback[i] + ' </p></div>').appendTo($('#sohbet'));
+						};
+						// if(dat.preview_link !==null){
+						//      var did1 = "preview_cv/"+dat.preview_link;
+						//      $('#prevWindow').attr("href", did1);  
+						//     }
+						$('#nextUrl').val(dat.nextUrl);
+						$("#sohbet").animate({ scrollTop: 100000000000000000000000000000000000000 }, "slow"); 
+		  				})
+
+			      		.fail(function(data){
+			              // alert(data);
+			             	$('<div class="sent p-2 m-0 position-relative" data-is="Sophia - '+getChatTime()+'"><p class="float-left sohbet2">Am having some issues connecting to my server, please ensure you have an active connection </p></div>').appendTo($('#sohbet'));
+			         		$("#sohbet").animate({ scrollTop: 100000000000000000000000000000000000000 }, "slow"); 
+			            });
+			            $('#puyModal').modal('hide');
+			            }		
+	</script>
 </body>
 </html>

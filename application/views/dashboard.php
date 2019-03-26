@@ -31,8 +31,8 @@
             <tr>
                 <th>Subscription Plan</t>
                 <th><?php if($user->user_plan!="FREE"){ echo $user->user_plan.' <br/> Valid Till: '.date('D M jS, Y', strtotime($subscriptions->s_expires)); 
-                    echo '<br><a class="btn btn-ghost" href="upgrade"><b> Change Plan</b></a>'; } else { echo $user->user_plan.' <br/> Valid Till: Forever  <br/> 
-                    <a class="btn btn-ghost" href="upgrade"><b> UPGRADE PLAN</b></a> ';} ?>   
+                    echo '<br><a class="btn btn-primary" onclick="paynow()"><b> Change Plan</b></a>'; } else { echo $user->user_plan.' <br/> Valid Till: Forever  <br/> 
+                    <a class="btn btn-primary" onclick="paynow()"><b> UPGRADE PLAN</b></a> ';} ?>   
                 </th>
             </tr>
             <tr>
@@ -41,10 +41,7 @@
                     echo $card->uc_vendor.' - '.$card->uc_cardno.'<br /> Expires: '.$card->uc_expiry.'<br />'; 
                 } ?></td>
             </tr>
-            <tr>
-                <td>Available Competitions</td>
-                <td><a href="coverage">View Coverage</a></td>
-            </tr>
+            
 
     </table>
           
@@ -52,4 +49,9 @@
       </div>
     </section>
 
-    <script type="text/javascript" src="https://code.jquery.com/jquery-3.3.1.js"> </script>
+<script type="text/javascript">
+    
+  function paynow(){
+    timModal({title:'Upgrade Your Account',loadPage:'upgrade'});
+  }
+</script>

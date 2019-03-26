@@ -5,23 +5,25 @@
 				
 			</title>
 		</head>
-	<body style="padding-left: 20px;">
-		<span style="text-align: center;">
-			<p style="line-height: 1.2; margin-top: 6pt; margin-bottom: 0pt;"><span style="font-size: 30pt; font-family: 'Proxima Nova'; color: #353744; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"><hr style="color: #00ab44;"><?php echo ucfirst($biodata->f_name).' '.ucfirst($biodata->l_name) ?></span></p>
-			<p style="line-height: 1.2; margin-top: 0pt; margin-bottom: 0pt;"><span style="font-size: 18pt; font-family: 'Proxima Nova'; color: #00ab44; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"><?php echo ucfirst($summary->sm_title) ?></span></p>
-			<p style="line-height: 1.2; margin-top: 0pt; margin-bottom: 0pt;"><span style="font-size: 11pt; font-family: 'Proxima Nova'; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"><?php echo $contactDetails->cd_address ?></span></p>
-			<p style="line-height: 1.2; margin-top: 0pt; margin-bottom: 0pt;"><span style="font-size: 11pt; font-family: 'Proxima Nova'; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"><?php echo ucfirst($contactDetails->cd_city).' - '.ucfirst($contactDetails->cd_state) .' '.$contactDetails->cd_zipcode.', '.ucfirst($contactDetails->cd_country); ?></span></p>
-			<p style="line-height: 1.2; margin-top: 0pt; margin-bottom: 0pt;"><span style="font-size: 11pt; font-family: 'Proxima Nova'; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"><?php echo $contactDetails->cd_email ?></span></p>
-			<p style="line-height: 1.2; margin-top: 0pt; margin-bottom: 0pt;"><span style="font-size: 11pt; font-family: 'Proxima Nova'; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"><?php echo $contactDetails->cd_phone?> </span></p>
-		</span>
-
-		<h1 style="line-height: 1.2; margin-top: 24pt; margin-bottom: 10pt;"><strong><span style="font-size: 13.999999999999998pt; font-family: 'Proxima Nova'; color: #00ab44; background-color: transparent; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">SUMMARY  </span></strong>
+	<body style="width: 860px; margin: 20px auto;">
+		<div style="text-align: center;">
+			<p style="line-height: 1.2; margin-top: 36pt; margin-bottom: 0pt;"><span style="font-size: 30pt; font-family: 'Proxima Nova'; color: #353744; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none;"><?php echo ucfirst($biodata->f_name).' '.ucfirst($biodata->l_name) ?></span></p>
+			<p style="line-height: 1.2; margin-top: 0pt; margin-bottom: 0pt;"><span style="font-size: 18pt; font-family: 'Proxima Nova'; color: #00ab44; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; "><?php  if($summary){ echo ucfirst($summary->sm_title); } ?></span></p>
+			<p style="line-height: 1.2; margin-top: 0pt; margin-bottom: 0pt;"><span style="font-size: 11pt; font-family: 'Proxima Nova'; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; "><?php echo $contactDetails->cd_address ?></span></p>
+			<p style="line-height: 1.2; margin-top: 0pt; margin-bottom: 0pt;"><span style="font-size: 11pt; font-family: 'Proxima Nova'; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; "><?php echo ucfirst($contactDetails->cd_city).' - '.ucfirst($contactDetails->cd_state) .' '.$contactDetails->cd_zipcode.', '.ucfirst($contactDetails->cd_country); ?></span></p>
+			<p style="line-height: 1.2; margin-top: 0pt; margin-bottom: 0pt;"><span style="font-size: 11pt; font-family: 'Proxima Nova'; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; "><?php echo $contactDetails->cd_email ?></span></p>
+			<p style="line-height: 1.2; margin-top: 0pt; margin-bottom: 0pt;"><span style="font-size: 11pt; font-family: 'Proxima Nova'; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; "><?php echo $contactDetails->cd_phone?> </span></p>
+		</div>
+			<hr style="color: #00ab44;">
+		<?php if($summary){ ?>
+		<h1 style="line-height: 1.2; margin-top: 24pt; margin-bottom: 10pt;"><strong><span style="font-size: 13.999999999999998pt; font-family: 'Proxima Nova'; color: #00ab44; background-color: transparent; font-variant: normal; text-decoration: none; ">SUMMARY  </span></strong>
 		</h1>
-			<p style="line-height: 1.44; margin-top: 4pt; margin-bottom: 0pt;"><span style="font-size: 11pt; font-family: 'Proxima Nova'; color: #000000; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; "><?php echo ucfirst($summary->sm_info) ?></span>
+			<p style="line-height: 1.44; margin-top: 4pt; margin-bottom: 0pt;"><span style="font-size: 11pt; font-family: 'Proxima Nova'; color: #000000; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; padding-right: 120px "><?php echo ucfirst($summary->sm_info) ?></span>
 			</p>
+		<?php } ?>
 
-
-		<h1 style="line-height: 1.2; margin-top: 24pt; margin-bottom: 10pt;"><strong><span style="font-size: 13.999999999999998pt; font-family: 'Proxima Nova'; color: #00ab44; background-color: transparent; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">SKILLS</span></strong></h1>
+		<?php if($skills){ ?>
+		<h1 style="line-height: 1.2; margin-top: 24pt; margin-bottom: 10pt;"><strong><span style="font-size: 13.999999999999998pt; font-family: 'Proxima Nova'; color: #00ab44; background-color: transparent; font-variant: normal; text-decoration: none; ">SKILLS</span></strong></h1>
 			<p>
 				<span style="font-size: 11pt; font-family: 'Proxima Nova'; color: #000000; font-weight: 400; font-variant: normal; text-decoration: none;">
 				<ul class="barres">
@@ -34,28 +36,32 @@
 						</ul>
 		 		</span>
 		 	</p>
-		<h1 style="line-height: 1.2; margin-top: 24pt; margin-bottom: 10pt;"><strong><span style="font-size: 13.999999999999998pt; font-family: 'Proxima Nova'; color: #00ab44; background-color: transparent; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">EXPERIENCE</span></strong>
+		 <?php } ?>
+		 <?php if($experiences){ ?>
+		<h1 style="line-height: 1.2; margin-top: 24pt; margin-bottom: 10pt;"><strong><span style="font-size: 13.999999999999998pt; font-family: 'Proxima Nova'; color: #00ab44; background-color: transparent; font-variant: normal; text-decoration: none; ">EXPERIENCE</span></strong>
 		</h1>
 
 			<?php $i=90; foreach($experiences  as $experience){ ?>
 										
-			<h2 style="line-height: 1.2; margin-top: 10pt; margin-bottom: 0pt;"><strong><span style="font-size: 12pt; font-family: 'Proxima Nova'; color: #353744; background-color: transparent; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"><?php echo ucfirst($experience->e_employer); ?>, &nbsp;<?php echo ucfirst($experience->e_city).', '. ucfirst($experience->e_state); ?></span></strong><em><span style="font-size: 12pt; font-family: 'Proxima Nova'; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"> - <?php echo ucfirst($experience->e_jobtitle); ?></span></em></h2>
-			<p style="line-height: 1.2; margin-top: 4pt; margin-bottom: 0pt;"><span style="font-size: 10pt; font-family: 'Proxima Nova'; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"><?php echo $experience->e_startdate.'  -  '. $experience->e_enddate; ?></span></p>
+			<h2 style="line-height: 1.2; margin-top: 10pt; margin-bottom: 0pt;"><strong><span style="font-size: 12pt; font-family: 'Proxima Nova'; color: #353744; background-color: transparent; font-variant: normal; text-decoration: none; "><?php echo ucfirst($experience->e_employer); ?>, &nbsp;<?php echo ucfirst($experience->e_city).', '. ucfirst($experience->e_state); ?></span></strong><em><span style="font-size: 12pt; font-family: 'Proxima Nova'; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; "> - <?php echo ucfirst($experience->e_jobtitle); ?></span></em></h2>
+			<p style="line-height: 1.2; margin-top: 4pt; margin-bottom: 0pt;"><span style="font-size: 10pt; font-family: 'Proxima Nova'; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; "><?php echo $experience->e_startdate.'  -  '. $experience->e_enddate; ?></span></p>
 			<ul style="margin-top: 0pt; margin-bottom: 0pt; ">
 				<?php $ep = explode(';', $experience->e_info);
 				foreach ($ep as $key => $value) {
 											if ($value!=NULL or $value !=''){?>
-			<li style="list-style-type: disc; font-size: 11pt; font-family: 'Proxima Nova'; color: #000000; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre; padding: 3px "><span style="font-size: 11pt; font-family: 'Proxima Nova'; color: #000000; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"><?php echo ucfirst($value) ?> </span></li>
+			<li style="list-style-type: disc; font-size: 11pt; font-family: 'Proxima Nova'; color: #000000; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none;  white-space: pre; padding: 3px "><span style="font-size: 11pt; font-family: 'Proxima Nova'; color: #000000; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; "><?php echo ucfirst($value) ?> </span></li>
 				<?php }
 				 }?>
 				</ul>
-				<?php }?>
-			<h1 style="line-height: 1.2; margin-top: 24pt; margin-bottom: 10pt;"><strong><span style="font-size: 13.999999999999998pt; font-family: 'Proxima Nova'; color: #00ab44; background-color: transparent; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">EDUCATION</span></strong></h1>
+				<?php }
+				} ?>
+				<?php if($education){ ?>
+			<h1 style="line-height: 1.2; margin-top: 24pt; margin-bottom: 10pt;"><strong><span style="font-size: 13.999999999999998pt; font-family: 'Proxima Nova'; color: #00ab44; background-color: transparent; font-variant: normal; text-decoration: none; ">EDUCATION</span></strong></h1>
 			<?php $i=90; foreach($education  as $sch){ ?>				
-			<h2 style="line-height: 1.2; margin-top: 10pt; margin-bottom: 0pt;"><strong><span style="font-size: 12pt; font-family: 'Proxima Nova'; color: #353744; background-color: transparent; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"><?php echo ucfirst($sch->ed_sch);?>, <?php echo ucfirst($sch->ed_city).', '. ucfirst($sch->ed_state); ?> </span></strong><em><span style="font-size: 12pt; font-family: 'Proxima Nova'; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">- <?php echo ucfirst($sch->ed_date_grad); ?> </span></em></h2>
-			<p style="line-height: 1.2; margin-top: 4pt; margin-bottom: 0pt;"><span style="font-size: 12pt; font-family: 'Proxima Nova'; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"><?php echo ucfirst($sch->ed_deg) ?> in <?php echo ucfirst($sch->ed_field);?></span></p>
+			<h2 style="line-height: 1.2; margin-top: 10pt; margin-bottom: 0pt;"><strong><span style="font-size: 12pt; font-family: 'Proxima Nova'; color: #353744; background-color: transparent; font-variant: normal; text-decoration: none; "><?php echo ucfirst($sch->ed_sch);?>, <?php echo ucfirst($sch->ed_city).', '. ucfirst($sch->ed_state); ?> </span></strong><em><span style="font-size: 12pt; font-family: 'Proxima Nova'; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; ">- <?php echo ucfirst($sch->ed_date_grad); ?> </span></em></h2>
+			<p style="line-height: 1.2; margin-top: 4pt; margin-bottom: 0pt;"><span style="font-size: 12pt; font-family: 'Proxima Nova'; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; "><?php echo ucfirst($sch->ed_deg) ?> in <?php echo ucfirst($sch->ed_field);?></span></p>
 			<p style="line-height: 1.44; margin-top: 4pt; margin-bottom: 10px;">
-				<span style="font-size: 11pt; font-family: 'Proxima Nova'; color: #000000; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">
+				<span style="font-size: 11pt; font-family: 'Proxima Nova'; color: #000000; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; ">
 					<ul>
 						<?php $edu = explode(';', $sch->ed_info); 
 
@@ -67,8 +73,11 @@
 					</ul>
 				</span>
 			</p>
-			<?php }?>
-			<h1 style="line-height: 1.2; padding-top: 20px; margin-bottom: 10pt;"><strong><span style="font-size: 13.999999999999998pt; font-family: 'Proxima Nova'; color: #00ab44; background-color: transparent; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">
+			<?php } 
+				} ?>
+
+			<?php if($summary){ ?>
+			<h1 style="line-height: 1.2; padding-top: 20px; margin-bottom: 10pt;"><strong><span style="font-size: 13.999999999999998pt; font-family: 'Proxima Nova'; color: #00ab44; background-color: transparent; font-variant: normal; text-decoration: none; ">
 			HOBBIES</span></strong></h1>
 			<p style="line-height: 1.44; margin-top: 4pt; margin-bottom: 0pt;"><span style="font-size: 11pt; font-family: 'Proxima Nova'; color: #000000; background-color: transparent; font-weight: 400; "> 	
 					<ul>
@@ -83,7 +92,7 @@
 			</p>
 				<?php $i=90; foreach($customSection  as $cust){ 
 							if ($cust!=NULL){ ?>
-			<h1 style="line-height: 1.2; padding-top: 10px; margin-bottom: 1pt;"><strong><span style="font-size: 13.999999999999998pt; font-family: 'Proxima Nova'; color: #00ab44; background-color: transparent; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">
+			<h1 style="line-height: 1.2; padding-top: 10px; margin-bottom: 1pt;"><strong><span style="font-size: 13.999999999999998pt; font-family: 'Proxima Nova'; color: #00ab44; background-color: transparent; font-variant: normal; text-decoration: none; ">
 			<?php echo strtoupper($cust->cus_title);?> </span></strong></h1>
 			<p style="line-height: 1.44; margin-top: 4pt; margin-bottom: 0pt;"><span style="font-size: 11pt; font-family: 'Proxima Nova'; color: #000000; background-color: transparent; font-weight: 400; "> 	
 					<ul>	<?php $infList = explode(";", $cust->cus_info); foreach($infList  as $info){ 
@@ -94,14 +103,14 @@
 					</ul></span>
 			</p>
 			<?php  } 
-							}?>
+						}	}?>
 		<?php if ($referees!=NULL){ ?>
 		<section>					
-			<h1 style="line-height: 1.2; padding-top: 20px; margin-bottom: 10pt; "><strong><span style="font-size: 13.999999999999998pt; font-family: 'Proxima Nova'; color: #00ab44; background-color: transparent; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">
+			<h1 style="line-height: 1.2; padding-top: 20px; margin-bottom: 10pt; "><strong><span style="font-size: 13.999999999999998pt; font-family: 'Proxima Nova'; color: #00ab44; background-color: transparent; font-variant: normal; text-decoration: none; ">
 							REFERENCES</span></strong></h1>
 					<?php foreach($referees as $ref){ 
 						if ($ref!=NULL){?>
-						<h2 style="line-height: 1.2; margin-top: 10pt; margin-bottom: 0pt; margin-left:20px; padding-left: 20pt"><strong><span style="font-size: 12pt; font-family: 'Proxima Nova'; color: #353744; background-color: transparent; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"><?php echo ucfirst($ref->ref_name); ?>
+						<h2 style="line-height: 1.2; margin-top: 10pt; margin-bottom: 0pt; margin-left:20px; padding-left: 20pt"><strong><span style="font-size: 12pt; font-family: 'Proxima Nova'; color: #353744; background-color: transparent; font-variant: normal; text-decoration: none; "><?php echo ucfirst($ref->ref_name); ?>
 						</span>
 					</strong></h2>
 					<p style="line-height: 1.44; margin-top: 4pt; margin-bottom: 0pt; margin-left:20px; padding-left: 20pt"><span style="font-size: 11pt; font-family: 'Proxima Nova'; color: #000000; background-color: transparent; font-weight: 400; "> 	
@@ -110,5 +119,52 @@
 				</p> <?php } } ?>
 		</section>
 			<?php } ?>
+			<script type="text/javascript">
+				function daga(gq){
+					var q = gq;
+					if (gq == 1){
+						
+							q = 1;
+					}
+					
+					if (gq == 2){
+						q = 3;
+					}
+					// console.log(q);
+					puyModal({title:'Choose CV Template',loadPage:'chose_design/'+q});
+				}	
+
+				function dwnld(){
+					var pn = window.location.pathname;
+					var q = pn.split("/").pop();
+						$.post("download/cv2",
+						)
+
+						.done(function(data){
+						// console.log(data);
+						// alert(data);
+						var dat = JSON.parse(data)
+						// alert(dat.nextUrl);
+						var feedback = dat.feedback;           
+						for (var i in feedback) {
+						$('<div class="sent p-2 m-0 position-relative" data-is="Sophia - '+getChatTime()+'"><p class="float-left sohbet2">' + feedback[i] + ' </p></div>').appendTo($('#sohbet'));
+						};
+						// if(dat.preview_link !==null){
+						//      var did1 = "preview_cv/"+dat.preview_link;
+						//      $('#prevWindow').attr("href", did1);  
+						//     }
+						$('#nextUrl').val(dat.nextUrl);
+						$("#sohbet").animate({ scrollTop: 100000000000000000000000000000000000000 }, "slow"); 
+		  				})
+
+			      		.fail(function(data){
+			              // alert(data);
+			             	$('<div class="sent p-2 m-0 position-relative" data-is="Sophia - '+getChatTime()+'"><p class="float-left sohbet2">Am having some issues connecting to my server, please ensure you have an active connection </p></div>').appendTo($('#sohbet'));
+			         		$("#sohbet").animate({ scrollTop: 100000000000000000000000000000000000000 }, "slow"); 
+			            });
+			            $('#puyModal').modal('hide');
+								
+					}	
+			</script>
 	</body>
 </html>

@@ -149,3 +149,70 @@ background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/s
 .brand{
 	color: #000;
 }
+
+@media screen and (max-width: 992px) {
+  .probootstrap-pricing.popular {
+    margin-top: 0 !important;
+  }
+}
+
+.probootstrap-pricing h3 {
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  margin-bottom: 10px;
+  font-weight: bold;
+}
+
+.probootstrap-pricing h3 > span {
+  margin-top: 10px;
+  display: block;
+  text-transform: none;
+  letter-spacing: normal;
+  color: #18802A;
+  font-size: 10px;
+}
+
+.probootstrap-pricing .probootstrap-price-wrap {
+  margin-bottom: 20px;
+}
+
+.probootstrap-pricing .probootstrap-price-wrap .probootstrap-price {
+  font-size: 20px;
+  color: #18802A;
+  font-weight: 100;
+  display: block;
+  margin-bottom: 5px;
+  font-weight: bold;
+}
+
+.probootstrap-pricing .probootstrap-price-wrap .probootstrap-price-per-month {
+  font-size: 12px;
+}
+
+.probootstrap-pricing ul {
+  padding: 0 3px;
+  margin: 0 0 5px 0;
+}
+
+@media screen and (max-width: 480px) {
+  .probootstrap-pricing ul {
+    padding: 0 10px;
+  }
+}
+
+.probootstrap-pricing ul li {
+  padding: 0;
+  margin: 0 0 20px 0;
+  line-height: 24px;
+  list-style: none;
+}
+
+.text-primary{
+	color: #18802A;
+}
+#sohbet a{
+	font-weight: bold;
+	color: #fff;
+	font-size: 15px;
+}

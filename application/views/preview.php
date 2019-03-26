@@ -11,7 +11,7 @@
     <link rel="stylesheet" type="text/css" href="<?php echo base_url()?>assets/main.css">
 <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:400,600,700,300' rel='stylesheet' type='text/css'>
 
-    <title>CV Bot | Chat to create your CV!</title>
+    <title>Quick CV | Chat to create your CV!</title>
   </head>
   <body>
 <div class="jumbotron m-0 p-0 bg-transparent">
@@ -24,16 +24,16 @@
         <img class="rounded float-left" style="width: 50px; height: 50px;" src="<?php echo base_url()?>assets/imgs/cvdroid.png" />
         
         <h6 class="float-left" style="margin: 0px; margin-left: 10px;">
-          <a href="<?php echo base_url()?>" > CV BOT</a> <i class="fa fa-check text-primary" title="Quick CV BOT" aria-hidden="true"></i> <br>
+          <a href="<?php echo base_url()?>" > Quick CV</a> <i class="fa fa-check text-primary" title="Quick Quick CV" aria-hidden="true"></i> <br>
           <small> Lets's Chat and I will Make you a CV</small>
         </h6>
            <h6 class="float-right" style="top:5px; position: absolute; float: right; right:55px">
             <a href="<?php echo base_url()?>" style="margin-right: 10px"> About</a> 
-            <i class="fa fa-user text-primary" title="Quick CV BOT" aria-hidden="true"></i> 
+            <i class="fa fa-user text-primary" title="Quick Quick CV" aria-hidden="true"></i> 
             <a href="<?php echo base_url()?>" style="margin-right: 10px"> Pricing</a> 
-            <i class="fa fa-user text-primary" title="Quick CV BOT" aria-hidden="true"></i> 
+            <i class="fa fa-user text-primary" title="Quick Quick CV" aria-hidden="true"></i> 
             <a href="<?php echo base_url()?>" style="float-right"> Contact</a> 
-            <i class="fa fa-send text-primary" title="Quick CV BOT" aria-hidden="true"></i>             
+            <i class="fa fa-send text-primary" title="Quick Quick CV" aria-hidden="true"></i>             
           </h6>
         
           

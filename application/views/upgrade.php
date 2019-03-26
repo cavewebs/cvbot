@@ -2,7 +2,6 @@
       <div class="container">
         <div class="row">
           <div class="col-md-8 text-left probootstrap-hero-text probootstrap-animate" data-animate-effect="fadeIn">
-            <h1>Upgrade Your Account</h1>
             <p> Enjoy Unlimited Access to all resources and increased calls per minute </p>
           </div>
         </div>
@@ -19,11 +18,11 @@
                   <label>Please Choose Your Billing Plan</label>
                   <select id="bplan" onchange="calcBplan()" required class="form-control">
                     <option>Please Select Plan</option>
-                    <!-- <option value="2937"> Standard Trial @N10.99 </option> -->
-                    <option value="2932"> Standard Monthly @ &#163;49.99 </option>
-                    <option value="2933"> Standard Yearly @ &#163;499.99 </option>
-                    <option value="2934"> Premium Monthly @ &#163;99.99 </option>
-                    <option value="2935"> Premium Yearly @ &#163;999.99</option>
+                    <option value="2937"> Standard Trial @N10.99 </option>
+                    <option value="2932"> BASIC @ &#163;1.00 </option>
+                    <option value="2933"> Standard  &#163;5.00 </option>
+                    <option value="2934"> Premium Monthly @ &#163;5.00 </option>
+                    <option value="2935"> Premium Yearly @ &#163;50.00</option>
                   </select>
                 </div>
                 <div class="form-group col-sm-12">
@@ -39,24 +38,24 @@
                     var planAmt = 0;
                    
                     if (plan==='2932'){
-                      planAmt = 49.99;
-                      metaname = "Standard Monthly";
-                      metavalue = "30 Days";
+                      planAmt = 450.00;
+                      metaname = "BASIC";
+                      metavalue = "Forever";
                     }
                     if (plan==='2933'){
-                      planAmt = 449.99;
-                      metavalue = "365 Days";
-                      metaname = "Standard Yearly";
+                      planAmt = 2400.00;
+                      metavalue = "Forever";
+                      metaname = "Standard Forever";
                     }
                     if (plan==='2934'){
                       metavalue = "30 Days";
                       metaname = "Premium Monthly";
-                      planAmt = 99.99;
+                      planAmt = 2400.00;
                     }
                     if (plan==='2935'){
                       metavalue = "365 Days";
                       metaname = "Premium Yearly";
-                      planAmt = 999.99;
+                      planAmt = 24500.99;
                     }
                      if (plan==='2937'){
                       metavalue = "7 Days";
@@ -83,7 +82,7 @@
                                   $custname: "<?=$user->user_name?>", 
                                   amount: calcBplan()[0],
                                   customer_phone: "234099940409",
-                                  currency: "GBP",
+                                  currency: "NGN",
                                   payment_method: "both",
                                   txref: "<?=$trx_ref?>",
                                   payment_plan: calcBplan()[3],

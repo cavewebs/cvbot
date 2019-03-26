@@ -27,12 +27,22 @@ class Index extends My_Controller {
     }
 		// $this->load->view('footer');
 	}
-	
+	public function pricing() {
+    $this->header($this->site_name." | Pricing ");
+    $this->load->view('pricing');
+    $this->load->view('footer');
+  }
 	public function contact() {
 		$this->header($this->site_name." | Contact Us ");
 		$this->load->view('contact');
 		$this->load->view('footer');
 	}
+
+  public function about() {
+  $this->header($this->site_name." | About QuickCV ");  
+  $this->load->view('about');
+  $this->load->view('footer');  
+  }
 
   public function docs() {
     $this->header($this->site_name." | Easy Football API Documentation ");
@@ -65,6 +75,17 @@ echo $e_name;
         return false;
       }
   }    
+  public function donation() {
+    $user= $this->db->get_where('users', array('user_email'=>$this->session->demail))->row();
+    if($user){
+    $data['user'] = $user;   
+    $data['trx_ref'] = "QCV-".$user->user_id."-".time(); } else { $data['trx_ref'] = "QCV-".$user."-".time(); $data['user'] = "donor";} 
+    $this->header($this->site_name." | Upgrade your Account ");
+    $this->load->view('donate', $data);
+    $this->load->view('footer');
+    
+  }
+
 
   public function new_cv_parser_post() {
       $this->load->helper('form');
@@ -76,52 +97,95 @@ echo $e_name;
       $this->Cv_maker_model->new_cv_maker($chat_msg, $cv_id, $cv_sec, $cv_item);
     } //session found for cv
 
+public function list_cv_to_preview(){
+  $data = $this->Main_model->list_cvs();
+  $tt = "'Choose CV Template '";
+
+  $totcv = $data->num_rows();
+  $cvs = $data->result();
+  $feedback[] = "There are $totcv CVs on your account, below you will find the links to preview and download";
+  foreach ($cvs as $i => $value) {
+  $pg = "'preview_cv/".$value->uc_title."'";
+  $dd = 'onclick="puyModal({title:'.$tt.',loadPage:'.$pg.'})"';
+  $feedback[] =  "CV ".($i+1)." <a href='#' class='by'".$dd." >Click to See!</a>
+  ";
+  $preview_link[] = $value->uc_title;
+  }
+  $data = array(
+  "feedback"=>$feedback,
+  "preview_link"=>$preview_link,
+  "nextUrl"=>"preview_cv");   
+  echo json_encode($data);
+}
+
+  public function cv_designs_get() {
+    $gq  = $this->uri->segment(2);
+    $cv_id = $this->session->userdata['preview_cv_id'];
+    $data = $this->Cv_maker_model->preview_cv($cv_id);
+    $this->load->view('cv'.$gq, $data); 
+  } 
+
+  public function download_cv_post() {
+    $template  = $this->uri->segment(2);
+    $cv_id = $this->session->userdata['preview_cv_id'];
+    $reason = $this->Main_model->check_downloads($cv_id);
+   if($reason){
+    $data = array(
+        "feedback"=>[
+          "a"=>"Great Job, Your CV is ready, please <a href='download_now/".$template."'><b>Click Here </b></a> to Download",
+          "b"=>"Donations are Welcome if you please. <a href='#' onclick='donate()'><b>Donate Now</b></a>",
+        ],
+        "nextUrl"=>"create_new_cv_post");   
+          echo json_encode($data);
+    } else{
+      $basic = "basic";
+      $standard = "standard";
+      $data = array(
+        "feedback"=>[
+          "a"=>"Sorry, you are on the <b>FREE Plan</a> and you have exhuasted your allowed number of Downloads",
+          "e"=>"In order to access unlimited downloads, please <a href='#' onclick='upgrade(".$basic.")'><b>Upgrade</b></a> to the BASIC Plan for Just $1.00; You own your CV forever and will never have to pay for it again ",
+          "b"=>"Need More than 1 CV? <a href='#' onclick='upgrade(".$standard.")'><b>Upgrade</b></a> to the STANDARD plan for Just $5.00; Create Unlimited  CVs for yourself and own them forever",
+          "c"=>"<a href='#' data-toggle='modal' data-target='pvframe'>Click Here</a> for additional pricing info",
+        ],
+        "nextUrl"=>"create_new_cv_post");   
+          echo json_encode($data);
+    }
+  } 
+
+ public function download_now() {
+    $cv_id = $this->session->userdata['preview_cv_id'];
+    $data = $this->Cv_maker_model->preview_cv($cv_id);
+          $template  = $this->uri->segment(2);
+        
+    $this->load->library('pdf'); // change to pdf_ssl for ssl
+    $filename = $this->session->userdata['uname']."_CV";
+    $html = $this->load->view($template, $data, true); 
+    // echo $html;
+    $this->dompdf->loadHtml($html);
+    
+    // (Optional) Setup the paper size and orientation
+    $this->dompdf->setPaper('letter', 'potrait');
+    
+    // Render the HTML as PDF
+    $this->dompdf->render();
+        
+        // Output the generated PDF (1 = download and 0 = preview)
+    $this->dompdf->stream($filename."_CV.pdf", array("Attachment"=>1));
+    $this->Main_model->update_download($cv_id);
+  } 
 
   public function preview_cv_post() {
     $this->load->helper('form');
     $this->load->library('form_validation');
-    $cv_id = "4";
-     // $this->session->userdata['cv_id'];  
+    $cv_id = $this->uri->segment(2);
+    $this->session->set_userdata('preview_cv_id', $cv_id);  
     $msg = $this->input->post('message', true);
-    if(strtolower($msg)=='preview' or $cv_id>0){
+    // if(strtolower($msg)=='preview' or $cv_id>0){
 
     $data = $this->Cv_maker_model->preview_cv($cv_id);
-           
-        // Get output html
-        // $html = $this->output->get_output();
-        
-        $this->load->library('pdf'); // change to pdf_ssl for ssl
-        $filename = $this->session->userdata['uname']."_CV";
-        $this->load->view('cv', $data); 
-        $html = $this->load->view('cv2', $data, true); 
-        // echo $html;
-        $this->dompdf->loadHtml($html);
-        
-        // (Optional) Setup the paper size and orientation
-        $this->dompdf->setPaper('letter', 'potrait');
-        
-        // Render the HTML as PDF
-        $this->dompdf->render();
-        
-        // Output the generated PDF (1 = download and 0 = preview)
-        $this->dompdf->stream("welcome.pdf", array("Attachment"=>0));
-    }
-    if(strtolower($msg)=='new'){
-    $this->cv_name_post();
-    }
-    if(strtolower($msg)=='logout'){
-    $this->logout();
-    }
-    else{
-      $data = array(
-        "feedback"=>[
-         "b"=>"Reply with 'Preview' (without quotes) to preview and download your CV/Resume ",
-              "c"=>"Want to create another one? you can do that by typing 'New' (without quotes)",
-              "d"=>"Type 'Logout' (without quotes) if you want to Sign Out now",
-            ],
-            "nextUrl"=>"cv_preview/$msg",);   
-    }
-  } //session found for cv
+      $this->load->view('cv1', $data); 
+      
+  } 
 
   public function cv_name_post() {
       $this->load->helper('form');
@@ -162,7 +226,7 @@ echo $e_name;
         exit();
       }
       if(strtolower($chat_msg) ==='preview'){
-      $this->preview_cv_post();
+      $this->list_cv_to_preview();
       exit();
       }
       if(strtolower($chat_msg) ==='edit'){
@@ -281,7 +345,7 @@ echo $e_name;
 
           if($result) {
             $this->session->set_userdata('loggedin', TRUE);
-            $cvs = $this->Main_model->list_cvs($result->user_id);
+            $cvs = $this->Main_model->list_cvs();
             if($cvs->num_rows()>0){
              
               $data = array("feedback"=> [
@@ -348,8 +412,8 @@ echo $e_name;
         $email = $_SESSION['demail'];
         $name = $_SESSION['uname'];
         $code = random_string('numeric', 8);
-        $subject = $name. ' Verify your account on CV Bot ';
-        $from_name = 'Timchosen From CV Bot';
+        $subject = $name. ' Verify your account on Quick CV ';
+        $from_name = 'Timchosen From Quick CV';
           // Get full html:   
   $body = <<<DBD
     <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
@@ -426,7 +490,7 @@ echo $e_name;
                       <td width="250" align="left" style="padding:0;Margin:0;"> 
                        <table width="100%" cellspacing="0" cellpadding="0" style="mso-table-lspace:0pt;mso-table-rspace:0pt;border-collapse:collapse;border-spacing:0px;"> 
                          <tr style="border-collapse:collapse;"> 
-                          <td class="es-infoblock" align="left" style="padding:0;Margin:0;line-height:14px;font-size:12px;color:#CCCCCC;"> <p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:12px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:14px;color:#CCCCCC;">Verify your account on CV Bot</p> </td> 
+                          <td class="es-infoblock" align="left" style="padding:0;Margin:0;line-height:14px;font-size:12px;color:#CCCCCC;"> <p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:12px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:14px;color:#CCCCCC;">Verify your account on Quick CV</p> </td> 
                          </tr> 
                        </table> </td> 
                      </tr> 
@@ -458,13 +522,13 @@ echo $e_name;
                       <td width="520" valign="top" align="center" style="padding:0;Margin:0;"> 
                        <table width="100%" cellspacing="0" cellpadding="0" style="mso-table-lspace:0pt;mso-table-rspace:0pt;border-collapse:collapse;border-spacing:0px;"> 
                          <tr style="border-collapse:collapse;"> 
-                          <td align="left" style="padding:0;Margin:0;"> <h2 style="Margin:0;line-height:29px;mso-line-height-rule:exactly;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;font-size:24px;font-style:normal;font-weight:normal;color:#3A832E;">Verify your account on CV Bot</h2> </td> 
+                          <td align="left" style="padding:0;Margin:0;"> <h2 style="Margin:0;line-height:29px;mso-line-height-rule:exactly;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;font-size:24px;font-style:normal;font-weight:normal;color:#3A832E;">Verify your account on Quick CV</h2> </td> 
                          </tr> 
                          <tr style="border-collapse:collapse;"> 
                           <td align="left" style="padding:0;Margin:0;padding-bottom:10px;"> <p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><br></p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><span style="font-size:16px;line-height:24px;">Hi, $name </span></p> </td> 
                          </tr> 
                          <tr style="border-collapse:collapse;"> 
-                          <td align="left" style="padding:0;Margin:0;"> <p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;">I am Timchosen, creator of CV Bot. I must tell how how excited I am that you visited and would like to create your CV/Resume using CV Bot. Please bear with me for asking you to do this verification process it helps protect my bot from being exploited and harassed by other bots .</p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><br></p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;">Please use the code:<strong> $code </strong>to verify your account&nbsp; when prompted by the bot during the chat.</p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><br></p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;">Once again, thanks for taking out time to visit, it means a whole lot to me and the entire team at CV Bot</p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><br></p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><br></p> </td> 
+                          <td align="left" style="padding:0;Margin:0;"> <p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;">I am Timchosen, creator of Quick CV. I must tell how how excited I am that you visited and would like to create your CV/Resume using Quick CV. Please bear with me for asking you to do this verification process it helps protect my bot from being exploited and harassed by other bots .</p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><br></p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;">Please use the code:<strong> $code </strong>to verify your account&nbsp; when prompted by the bot during the chat.</p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><br></p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;">Once again, thanks for taking out time to visit, it means a whole lot to me and the entire team at Quick CV</p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><br></p><p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-size:14px;font-family:helvetica, 'helvetica neue', arial, verdana, sans-serif;line-height:21px;color:#666666;"><br></p> </td> 
                          </tr> 
                        </table> </td> 
                      </tr> 
@@ -518,7 +582,7 @@ DBD;
               $q = $this->db->insert('users', $data);
         if($q) {
 
-          $this->email->from('welcomebot@cvbot.com', 'Timchosen From CV Bot');
+          $this->email->from('robbot@quickcv.online', 'Timchosen From Quick CV');
           $this->email->to($email);
           // $this->email->cc('another@another-example.com');
           // $this->email->bcc('them@their-example.com');

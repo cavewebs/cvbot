@@ -12,14 +12,41 @@ class Main_model extends CI_Model {
        $this->load->database();
   }
 
+function update_download($cv_id){
+  $dcv = $this->db->get_where('user_cvs', array('uc_title'=>$cv_id))->row();
+  $uc_id = $dcv->uc_id;
+  $plan = $dcv->uc_plan;
+    $totDownload = $this->db->get_where('user_cv_downloads', array('dl_uc_id'=>$uc_id))->row()->dl_count;
+    if($totDownload){
+    $newtot = $totDownload+1;
+$this->db->update('user_cv_downloads', array('dl_count'=>$newtot), array("dl_id"=>$uc_id));
+  } else{
+    $this->db->insert('user_cv_downloads', array('dl_count'=>'1', 'dl_uc_id'=>$uc_id));
+  }
+}
+ function check_downloads($cv_id){
+  $dcv = $this->db->get_where('user_cvs', array('uc_title'=>$cv_id))->row();
+  $uc_id = $dcv->uc_id;
+  $plan = $dcv->uc_plan;
+  $totDownload = $this->db->get_where('user_cv_downloads', array('dl_uc_id'=>$uc_id));
+  if($totDownload->row()){
+  if ($totDownload->row()->dl_count>5 AND $plan=='FREE'){
+    return false;
+  } else{
+    return true;
+  }
+} else{
+   $this->db->insert('user_cv_downloads', array('dl_count'=>'1', 'dl_uc_id'=>$uc_id));
+}
+}
 
-  public function pswd_set($email, $psw) {
+ public function pswd_set($email, $psw) {
     $pswd = hash('ripemd128', $psw);
-      if($this->db->query('UPDATE users set user_pswd = "'.$pswd.'" WHERE user_email="'.$email.'"')){
+    if($this->db->query('UPDATE users set user_pswd = "'.$pswd.'" WHERE user_email="'.$email.'"')){
       return TRUE;
-   } else {
-    return FALSE;
-    }
+      } else {
+        return FALSE;
+      }
 
   }  
 
@@ -33,19 +60,23 @@ class Main_model extends CI_Model {
     }
 
   } 
-
+public function update_progress($cv_id, $nextUrl){
+  $this->db->update('cv_progress', array('cp_url'=>$nextUrl), array('cp_uc_id'=>$cv_id));
+}
   public function create_cv_name() {
     $this->load->helper('string');
     $cvname = random_string('alnum', 8).time();
     $uid = $this->user_id();
     $userPlan = $this->user_details()->user_plan;
     if($this->db->query("INSERT INTO user_cvs (uc_u_id, uc_title, uc_plan) VALUES ('$uid', '$cvname', '$userPlan') ")){
-
       $cv_id = $this->db->get_where('user_cvs', array('uc_u_id'=>$uid, 'uc_title'=>$cvname));
       if($cv_id){ 
-          return $cv_id->row()->uc_id;
-      } else {return false;}
-    } else {return false;}
+        $this->db->insert('cv_progress', array('cp_uc_id'=>$cv_id->row()->uc_id));
+        return $cv_id->row()->uc_id;
+      } else 
+      {return false;}
+    } else 
+    {return false;}
   }
 
   public function user_id() {
@@ -80,10 +111,10 @@ class Main_model extends CI_Model {
   $name = $emailResult['user_name'];
   $email = $emailResult['user_email'];
   $code = $emailResult['user_key'];
-  $subject = $name.' Verify Your Account on CV Bot ';
-  $from_name = 'Timchosen From EFA';
+  $subject = $name.' Verify Your Account on Quick CV ';
+  $from_name = 'Timchosen From Quick CV';
           // Get full html:
-          $this->email->from('robot@cvbot.com', 'Timchosen From CV Bot');
+          $this->email->from('robot@quickcv.online', 'Timchosen From Quick CV');
           $this->email->to($email);
           // $this->email->cc('another@another-example.com');
           // $this->email->bcc('them@their-example.com');
@@ -121,7 +152,8 @@ class Main_model extends CI_Model {
   }
 
 
-  public function list_cvs($u_id) {
+  public function list_cvs() {
+    $u_id = $this->user_id();
     $query = $this->db->query("SELECT * FROM user_cvs WHERE uc_u_id='$u_id'");
     if($query) {
       return $query;

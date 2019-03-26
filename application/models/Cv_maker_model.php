@@ -12,7 +12,8 @@ class Cv_maker_model extends Main_Model {
       $this->load->database();
   }
  ////Preview CV
- function preview_cv($cv_id){
+ function preview_cv($c_id){
+    $cv_id = $this->db->get_where('user_cvs', array('uc_title'=>$c_id))->row()->uc_id;
     $data['biodata'] = $this->db->get_where('biodata', array('b_uc_id'=>$cv_id))->row();
     $data['contactDetails'] = $this->db->get_where('contact_details', array('cd_uc_id'=> $cv_id))->row();
     $data['summary'] = $this->db->get_where('summary', array('sm_uc_id'=> $cv_id))->row();
@@ -41,6 +42,8 @@ class Cv_maker_model extends Main_Model {
 
     } else {
        if($this->db->update('biodata', array('dob'=>$msg), array('b_uc_id'=>$cv_id))){
+        $nextUrl = "new_cv_parser/tel/con";
+        $this->update_progress($cv_id, $nextUrl);
            $data = array(
             "feedback"=>[
               "b"=>"You are rather fast I must say, lets work on your <b>Contact Info</b> shall we?",
@@ -64,6 +67,8 @@ class Cv_maker_model extends Main_Model {
 
   public function new_l_name($msg, $cv_id){
     if($this->db->insert('biodata', array('b_uc_id'=>$cv_id, 'l_name'=>$msg))){
+       $nextUrl = "new_cv_parser/f_name/bio";
+        $this->update_progress($cv_id, $nextUrl);
          $data = array(
           "feedback"=>[
             "a"=>"Great Lets move forward then",
@@ -86,6 +91,8 @@ class Cv_maker_model extends Main_Model {
  
   public function f_name($msg, $cv_id){
      if($this->db->update('biodata', array('f_name'=>$msg), array('b_uc_id'=>$cv_id))){
+       $nextUrl = "new_cv_parser/dob/bio";
+        $this->update_progress($cv_id, $nextUrl);
          $data = array(
           "feedback"=>[
             "b"=>"What is your <b>Date of Birth </b>?",
@@ -134,6 +141,8 @@ class Cv_maker_model extends Main_Model {
 
     } else {
       if($this->db->insert('summary', array('sm_uc_id'=>$cv_id, 'sm_info'=>$msg))){
+        $nextUrl = "new_cv_parser/j_emp/exp";
+        $this->update_progress($cv_id, $nextUrl);
            $data = array(
             "feedback"=>[
               "b"=>"This has been fun for me, we are done with the <b>Professional Summary Section</b> Lets talk about your <b>Work Experience</b>",
@@ -437,7 +446,7 @@ class Cv_maker_model extends Main_Model {
               "c"=>"You can skip the whole section by typing 'Skip Hobbies'",
               "d"=>"Enter a Hobby/interet...",
             ],
-            "nextUrl"=>"new_cv_parser/sk_name/ski",);   
+            "nextUrl"=>"new_cv_parser/hob_name/hob",);   
       echo json_encode($data);
     }
     else {
@@ -986,6 +995,7 @@ class Cv_maker_model extends Main_Model {
             ],
             "nextUrl"=>"new_cv_parser/cus_title/cus",);   
       echo json_encode($data);
+      exit();
     }
     else {
       if ($cv_item =='r_name'){
