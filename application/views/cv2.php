@@ -28,7 +28,7 @@
 				<span style="font-size: 11pt; font-family: 'Proxima Nova'; color: #000000; font-weight: 400; font-variant: normal; text-decoration: none;">
 				<ul class="barres">
 							<?php $i=90; foreach($skills  as $skill){ ?>
-							<li data-skills="<?php echo $i?>" style="padding: 3px;" ><?php echo ucfirst($skill->sk_name) ?>
+							<li style="list-style-type: disc; font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre;"><?php echo ucfirst($skill->sk_name) ?>
 							<span style="width: <?php echo $i?>%;"></span>
 							</li>
 							<?php $i = $i-3; } ?>
@@ -76,7 +76,7 @@
 			<?php } 
 				} ?>
 
-			<?php if($summary){ ?>
+			<?php if($hobbies){ ?>
 			<h1 style="line-height: 1.2; padding-top: 20px; margin-bottom: 10pt;"><strong><span style="font-size: 13.999999999999998pt; font-family: 'Proxima Nova'; color: #00ab44; background-color: transparent; font-variant: normal; text-decoration: none; ">
 			HOBBIES</span></strong></h1>
 			<p style="line-height: 1.44; margin-top: 4pt; margin-bottom: 0pt;"><span style="font-size: 11pt; font-family: 'Proxima Nova'; color: #000000; background-color: transparent; font-weight: 400; "> 	
@@ -91,7 +91,7 @@
 			</span>
 			</p>
 				<?php $i=90; foreach($customSection  as $cust){ 
-							if ($cust!=NULL){ ?>
+				if ($cust!=NULL){ ?>
 			<h1 style="line-height: 1.2; padding-top: 10px; margin-bottom: 1pt;"><strong><span style="font-size: 13.999999999999998pt; font-family: 'Proxima Nova'; color: #00ab44; background-color: transparent; font-variant: normal; text-decoration: none; ">
 			<?php echo strtoupper($cust->cus_title);?> </span></strong></h1>
 			<p style="line-height: 1.44; margin-top: 4pt; margin-bottom: 0pt;"><span style="font-size: 11pt; font-family: 'Proxima Nova'; color: #000000; background-color: transparent; font-weight: 400; "> 	

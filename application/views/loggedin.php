@@ -55,6 +55,30 @@
       
         <div class="card messages bg-sohbet border-0 m-0 p-0" style="height: 100vh;">
           <div id="sohbet" class="card border-0 m-0 p-0 position-relative bg-transparent" style="overflow-y: auto; height: 100vh;">
+           
+            <?php if(!$this->session->loggedin){ 
+              $nextUrl = "signin"; ?>
+
+            <div class="sent p-2 m-0 position-relative" data-is="Sophia">
+          
+              <p class="float-left sohbet2"> Welcome to Quick CV, am Sophie; am here to help you create your awesome CV/Resume! </p>
+              
+            </div>
+
+            <div class="sent p-2 m-0 position-relative" data-is="Sophia">
+            
+              <p class="float-left sohbet2"> I will ask you a few questions, just reply me correctly and your CV/Resume will be ready as soon as we are done. Please avoid using short-hand as I will not edit or correct anything you send. </p>
+              
+            </div>
+
+
+            <div class="sent p-2 m-0 position-relative" data-is="Sophia">
+            
+              <p class="float-left sohbet2"> Please enter your email address let me check if I have your records.</p>
+              
+            </div>
+          <?php  } else {
+          $nextUrl ="create_new_cv" ?>
         
           
           
@@ -107,6 +131,8 @@
           <?php } ?>
           
           </div>
+
+        <?php } ?>
         </div>
 
         <div class="w-100 card-footer p-0 bg-light border border-bottom-0 border-left-0 border-right-0">
@@ -117,7 +143,7 @@
             <div class="col-9 m-0 p-1">
             
               <input id="message" class="mw-100 border rounded form-control" type="text" name="message" title="Type a message..." placeholder="Type a message..." >
-              <input type="hidden" value="create_new_cv" id="nextUrl">
+              <input type="hidden" value="<?php echo $nextUrl ?>" id="nextUrl">
               
             </div>
             <div class="col-3 m-0 p-1">
@@ -148,12 +174,12 @@
 
 
 function newMessage() {
-  $("#loader").show();
   message = $("#message").val();
   nextUrl = $("#nextUrl").val();
   if($.trim(message) == '') {
     return false;
   }
+
   $('<div class="replies p-2 m-0 position-relative" data-is="You - '+getChatTime()+'"><p class="float-right">' + message + ' </p></div>').appendTo($('#sohbet'));
   $('#message').val(null);
   // $("#sohbet").animate({ scrollTop: $(document).height() }, "fast");
@@ -189,11 +215,14 @@ function newMessage() {
   };
 
   $('.submit').click(function() {
+        $("#loader").show();
     newMessage();
+    return false;
   });
 
   $(window).on('keydown', function(e) {
     if (e.which == 13) {
+          $("#loader").show();
       newMessage();
       return false;
     }
@@ -219,7 +248,7 @@ function newMessage() {
 
     });
   function pricing(){
-    timModal({title:'PRICING',loadPage:'pricing'});
+    timModal({title:'Pricing',loadPage:'pricing'});
   }  
   function about(){
     timModal({title:'About QuickCV',loadPage:'about'});
@@ -239,8 +268,8 @@ function newMessage() {
   }
 
       </script>
-<div id='loader' style='display: none;'>
-  <img src='<?php base_url()?>assets/imgs/ajax-loader.gif' width='32px' height='32px'>
+<div id='loader' style='display: none; top: 30%'>
+  <img src='<?php base_url()?>assets/imgs/ajax-loader.gif' width='132px' height='132px'>
 </div>
 
   </body>

@@ -1,48 +1,109 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title></title>
+  <title>
+  	
+  </title>
 </head>
-	<body style="width: 860px; margin: auto;">
-		<div style="width: 600px; text-align: center; margin: auto;">
-<p style="line-height: 1.38; margin: 0pt -1.5pt 0pt -0.75pt;"><span style="font-size: 9pt; font-family: Roboto; color: #999999; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">123 YOUR STREET</span></p>
-<p style="line-height: 1.38; margin: 0pt -1.5pt 0pt -0.75pt;"><span style="font-size: 9pt; font-family: Roboto; color: #999999; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">YOUR CITY, ST 12345</span></p>
-<p style="line-height: 1.38; margin: 0pt -1.5pt 0pt -0.75pt;"><span style="font-size: 9pt; font-family: Roboto; color: #e91d63; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">(123) 456-7890</span></p>
-<p style="line-height: 1.38; margin: 0pt -1.5pt 0pt -0.75pt;"><span style="font-size: 9pt; font-family: Roboto; color: #e91d63; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">NO_REPLY@EXAMPLE.COM</span></p>
-<p style="line-height: 1.2; margin-top: 16pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 24pt; font-family: Roboto; color: #424242; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">YOUR NAME</span>
+		<body style="width: 860px; margin: 10px auto;">
+		<div style="text-align: center;">
+<p style="line-height: 1.38; margin: 0pt -1.5pt 0pt -0.75pt;"><span style="font-size: 9pt; font-family: Roboto; color: #999999; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"><?php echo $contactDetails->cd_address ?></span></p>
+<p style="line-height: 1.38; margin: 0pt -1.5pt 0pt -0.75pt;"><span style="font-size: 9pt; font-family: Roboto; color: #999999; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"><?php echo ucfirst($contactDetails->cd_city).' - '.ucfirst($contactDetails->cd_state) .' '.$contactDetails->cd_zipcode.', '.ucfirst($contactDetails->cd_country); ?></span></p>
+<p style="line-height: 1.38; margin: 0pt -1.5pt 0pt -0.75pt;"><span style="font-size: 9pt; font-family: Roboto; color: #e91d63; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"><?php echo $contactDetails->cd_phone?></span></p>
+<p style="line-height: 1.38; margin: 0pt -1.5pt 0pt -0.75pt;"><span style="font-size: 9pt; font-family: Roboto; color: #e91d63; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"><?php echo $contactDetails->cd_email ?> </span></p>
+<p style="line-height: 1.2; margin-top: 16pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 24pt; font-family: Roboto; color: #424242; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"><?php echo ucfirst($biodata->f_name).' '.ucfirst($biodata->l_name) ?></span>
 <hr></p>
-<p>&nbsp;</p>
-<h1 style="line-height: 1.44; margin-top: 24pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 12pt; font-family: Roboto; color: #424242; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">SKILLS</span></h1>
-<p style="line-height: 1.44; margin-top: 6pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">Lorem ipsum dolor sit amet, consectetuer adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet dolore magna aliquam erat volutpat. </span></p>
-</div>
-<h1 style="line-height: 1.44; margin-top: 24pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 12pt; font-family: Roboto; color: #424242; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">EXPERIENCE</span></h1>
-<h2 style="line-height: 1.2; margin-top: 14pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 11pt; font-family: Roboto; color: #e91d63; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">Company Name, Location</span><em><span style="font-size: 11pt; font-family: Roboto; color: #2e4440; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"> &mdash; Job Title</span></em></h2>
-<p style="line-height: 1.44; margin-top: 6pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">MONTH 20XX - PRESENT</span></p>
+<p>&nbsp;</p><?php if($summary){ ?>
+<h1 style="line-height: 1.44; font-weight: bold; margin-top: 24pt; margin-bottom: 0pt; "><span style="font-size: 12pt; font-family: Roboto; color: #424242; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none;">PROFESSIONAL SUMMARY</span></h1>
+<p style="line-height: 1.44; margin-top: 6pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none;"><?php  if($summary){ echo ucfirst($summary->sm_info); } ?> </span></p>
+</div> <?php }?>
+
+<?php if($skills){ ?>
+<h1 style="line-height: 1.44; font-weight: bold; margin-top: 14pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 12pt; font-family: Roboto; color: #424242; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; ">SKILLS</span></h1> 
+				<ul  style="margin-top: 0pt; margin-bottom: 0pt;">
+							<?php $i=90; foreach($skills  as $skill){ ?>
+							<li style="list-style-type: disc; font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre;"><?php echo ucfirst($skill->sk_name) ?>
+							<span style="width: <?php echo $i?>%;"></span>
+							</li>
+							<?php $i = $i-3; } ?>
+							
+						</ul>
+
+ <?php } ?>
+<?php if($experiences){ ?>
+<h1 style="line-height: 1.44; font-weight: bold; margin-top: 24pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 12pt; font-family: Roboto; color: #424242; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">EXPERIENCE</span></h1>
+<?php $i=90; foreach($experiences  as $experience){ ?>
+<h2 style="line-height: 1.2; margin-top: 14pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 11pt; font-family: Roboto; color: #e91d63; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"><?php echo ucfirst($experience->e_employer); ?>, &nbsp;<?php echo ucfirst($experience->e_city).', '. ucfirst($experience->e_state); ?></span><em><span style="font-size: 11pt; font-family: Roboto; color: #2e4440; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"> &mdash;  <?php echo ucfirst($experience->e_jobtitle); ?></span></em></h2>
+<p style="line-height: 1.44; margin-top: 6pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"><?php echo $experience->e_startdate.'   &mdash;  '. $experience->e_enddate; ?></span></p>
 <ul style="margin-top: 0pt; margin-bottom: 0pt;">
-<li style="list-style-type: disc; font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre;"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">Lorem ipsum dolor sit amet, consectetur adipiscing elit. </span></li>
-<li style="list-style-type: disc; font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre;"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">Aenean ac interdum nisi. Sed in consequat mi.</span></li>
-<li style="list-style-type: disc; font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre;"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">Sed in consequat mi, sed pulvinar lacinia felis eu finibus. </span></li>
-</ul>
-<h2 style="line-height: 1.2; margin-top: 14pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 11pt; font-family: Roboto; color: #e91d63; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">Company Name, Location</span><em><span style="font-size: 11pt; font-family: Roboto; color: #2e4440; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"> &mdash; Job Title</span></em></h2>
-<p style="line-height: 1.44; margin-top: 6pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">MONTH 20XX - MONTH 20XX</span></p>
-<ul style="margin-top: 0pt; margin-bottom: 0pt;">
-<li style="list-style-type: disc; font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre;"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">Lorem ipsum dolor sit amet, consectetur adipiscing elit. </span></li>
-<li style="list-style-type: disc; font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre;"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">Aenean ac interdum nisi. Sed in consequat mi. </span></li>
-</ul>
-<h2 style="line-height: 1.2; margin-top: 14pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 11pt; font-family: Roboto; color: #e91d63; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">Company Name, Location</span><em><span style="font-size: 11pt; font-family: Roboto; color: #2e4440; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"> &mdash; Job Title</span></em></h2>
-<p style="line-height: 1.44; margin-top: 6pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">MONTH 20XX - MONTH 20XX</span></p>
-<ul style="margin-top: 0pt; margin-bottom: 0pt;">
-<li style="list-style-type: disc; font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre;"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">Lorem ipsum dolor sit amet, consectetur adipiscing elit. </span></li>
-<li style="list-style-type: disc; font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre;"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">Aenean ac interdum nisi. Sed in consequat mi. </span></li>
-<li style="list-style-type: disc; font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre;"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">Sed pulvinar lacinia felis eu finibus. </span></li>
-</ul>
-<h1 style="line-height: 1.44; margin-top: 24pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 12pt; font-family: Roboto; color: #424242; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">EDUCATION</span></h1>
-<h2 style="line-height: 1.2; margin-top: 14pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 11pt; font-family: Roboto; color: #e91d63; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">School Name, Location</span><em><span style="font-size: 11pt; font-family: Roboto; color: #2e4440; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"> &mdash; Degree</span></em></h2>
-<p style="line-height: 1.44; margin-top: 6pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">MONTH 20XX - MONTH 20XX, LOCATION</span></p>
-<p style="line-height: 1.44; margin-top: 6pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">Lorem ipsum dolor sit amet, consectetuer adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet dolore.</span></p>
-<h1 style="line-height: 1.44; margin-top: 24pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 12pt; font-family: Roboto; color: #424242; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">AWARDS</span></h1>
-<p style="line-height: 1.44; margin-top: 6pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">Lorem ipsum dolor sit amet, consectetur adipiscing elit.</span></p>
-<p style="line-height: 1.44; margin-top: 6pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">Aenean ac interdum nisi. </span></p>
+	<?php $ep = explode(';', $experience->e_info);
+				foreach ($ep as $key => $value) {
+											if ($value!=NULL or $value !=''){?>
+<li style="list-style-type: disc; font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; line-height: 2.44"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; "><?php echo ucfirst($value) ?> </span></li>
+				<?php }
+				 }?>
+				</ul>
+				<?php }
+				} ?>
+				<?php if($education){ ?>
+<h1 style="line-height: 1.44; font-weight: bold; margin-top: 24pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 12pt; font-family: Roboto; color: #424242; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">EDUCATION</span></h1> <?php }?>
+
+<?php  foreach($education  as $sch){ ?>				
+
+<h2 style="line-height: 1.2; margin-top: 14pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 11pt; font-family: Roboto; color: #e91d63; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"><?php echo ucfirst($sch->ed_sch);?>, <?php echo ucfirst($sch->ed_city).', '. ucfirst($sch->ed_state); ?></span><em><span style="font-size: 11pt; font-family: Roboto; color: #2e4440; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"> &mdash; <?php echo ucfirst($sch->ed_date_grad); ?></span></em></h2>
+<p style="line-height: 1.44; margin-top: 6pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"><?php echo ucfirst($sch->ed_deg) ?> in <?php echo ucfirst($sch->ed_field);?></span></p>
+<p style="line-height: 1.44; margin-top: 6pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"><ul>
+						<?php $edu = explode(';', $sch->ed_info); 
+
+						foreach ($edu as $key => $value) {
+						if ($value!=NULL){
+							echo '<li style="list-style-type: disc; font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; line-height: 2.44"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; ">'.ucfirst($value).'</li>';
+						} 
+						}?>
+					</ul>
+				</span>
+			</p>
+			<?php } 
+				 ?>
+	<?php if($hobbies){ ?>
+<h1 style="line-height: 1.44; font-weight: bold; margin-top: 24pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 12pt; font-family: Roboto; color: #424242; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;">HOBBIES</span></h1>
+<p style="line-height: 1.44; margin-top: 6pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"><ul>
+						<?php $i=90; foreach($hobbies  as $hobby){ 
+							if ($hobby!=NULL){
+										 	echo '<li style="list-style-type: disc; font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; line-height: 2.44"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; ">'.ucfirst($hobby->hob_name).'</li>';
+										 } 
+										}?>
+					</ul></span></p>
+
+<?php } ?>
+
+<?php $i=90; foreach($customSection  as $cust){ 
+				if ($cust!=NULL){ ?>
+<h1 style="line-height: 1.44; font-weight: bold; margin-top: 24pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 12pt; font-family: Roboto; color: #424242; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;"><?php echo strtoupper($cust->cus_title);?> </span></h1>
+<ul>
+						<?php $infList = explode(";", $cust->cus_info); foreach($infList  as $info){ 
+							if ($info!=NULL){
+										 	echo '<li style="list-style-type: disc; font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; line-height: 2.44"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; ">'.ucfirst($info).'</li>';
+											 } 
+										}?>
+					</ul></span>
+			</p>
+			<?php  } 
+						}?>
+		<?php if ($referees!=NULL){ ?>
+<h1 style="line-height: 1.44; font-weight: bold; margin-top: 14pt; margin-bottom: 0pt; margin-left: -0.75pt;"><span style="font-size: 12pt; font-family: Roboto; color: #424242; background-color: transparent; font-weight: bold; font-variant: normal; text-decoration: none; ">REFERENCES </span></h1>
+<ul>
+	<?php foreach($referees as $ref){ 
+	if ($ref!=NULL){?>
+<span style="font-size: 12pt; font-family: Roboto; color: #424242; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; "><?php echo ucfirst($ref->ref_name); ?>
+	</span>
+	
+	<p style="list-style-type: disc; font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; line-height: 2.44"><span style="font-size: 9pt; font-family: Roboto; color: #666666; background-color: transparent; font-weight: 400; font-variant: normal; text-decoration: none; "> 	
+	<?php echo ucfirst($ref->ref_title); ?> at <?php echo ucfirst($ref->ref_emp).' - '. ucfirst($ref->ref_city).', '.ucfirst($ref->ref_state).'<br>'.$ref->ref_email.'<br> '.$ref->ref_phone;?>
+</span>
+				</p> <?php } } ?>
+		</section>
+			<?php } ?>
 	<script type="text/javascript">
 				function daga(gq){
 					var q = gq;

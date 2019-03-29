@@ -19,15 +19,13 @@ class Index extends My_Controller {
       $data['cvs'] = $this->Main_model->list_cvs($this->Main_model->user_id());
       // $u_cv_id = $this->db->get_where('user_cvs', array('uc_id'=>))
       // $data['pending_cv'] = $this->db->get_where('cv_progress', array('cp_uc_id'=>$u_cv_id, 'cp_status'=>0))->row();
-      $this->load->view('loggedin', $data);
     }
     else{
       $data['nextUrl'] = 'signin';
       $session_data = array('nextUrl'=>'signin');
       $this->session->set_userdata($session_data);
-  		$this->load->view('index', $data);
     }
-		// $this->load->view('footer');
+      $this->load->view('loggedin', $data);
 	}
 	public function pricing() {
     $this->header($this->site_name." | Pricing ");
@@ -181,7 +179,7 @@ public function list_cv_to_preview(){
     $this->load->library('form_validation');
     $cv_id = $this->uri->segment(2);
     $this->session->set_userdata('preview_cv_id', $cv_id);  
-    $msg = $this->input->post('message', true);
+    $msg = trim($this->input->post('message', true));
     // if(strtolower($msg)=='preview' or $cv_id>0){
 
     $data = $this->Cv_maker_model->preview_cv($cv_id);
@@ -221,7 +219,7 @@ public function list_cv_to_preview(){
   public function create_new_cv_post() {
     $this->load->helper('form');
     $this->load->library('form_validation');
-    $chat_msg = $this->input->post('message', true);
+    $chat_msg = trim($this->input->post('message', true));
     if($this->session->userdata['demail']){
       if(strtolower($chat_msg) ==='new'){
         $this->cv_name_post();
@@ -229,6 +227,10 @@ public function list_cv_to_preview(){
       }
       if(strtolower($chat_msg) ==='preview'){
       $this->list_cv_to_preview();
+      exit();
+      }
+       if(strtolower($chat_msg) ==='logout'){
+      $this->logout();
       exit();
       }
       if(strtolower($chat_msg) ==='edit'){
@@ -259,10 +261,10 @@ public function list_cv_to_preview(){
   public function signin() {
     $this->load->helper('form');
     $this->load->library('form_validation');
-    $email = $this->input->post('message', true);
+    $email = strtolower(trim($this->input->post('message', true)));
     $session_email = array('demail'=>$email);
     $this->session->set_userdata($session_email);
-    $this->form_validation->set_rules('message', 'Email', 'valid_email|required');
+    $this->form_validation->set_rules('message', 'Email', 'trim|valid_email|required');
     if ($this->form_validation->run() === FALSE)
       {   
         $data = array(
@@ -305,11 +307,12 @@ public function list_cv_to_preview(){
     $this->load->helper('form');
     $this->load->library('form_validation');
     $pswd = $this->input->post('message', true);
-    $email = $_SESSION['demail'];
-    if($pswd==="FP"){
+    $email = $this->session->userdata['demail'];
+    $uname = $this->session->userdata['uname'];
+    if(strtoupper(trim($pswd))=="FP"){
       if($this->Main_model->reset_pass($email)){
       $data = array("feedback"=>[
-              "s"=>"Hi '$this->session->uname', sorry to know you forgot your password", 
+              "s"=>"Hi $uname, sorry to know you forgot your password", 
               "b" => "Please check your email and enter the 8 digit code sent to you as a reply below", 
               "c" => "Dont forget to check your SPAM or JUNK folders"],
               "nextUrl"=>"reset"
@@ -612,7 +615,7 @@ DBD;
 	    $this->load->helper('form');
 	    $this->load->library('form_validation');
       $chat_msg = $this->input->post('message', true);
-      if(strtolower($chat_msg)!='yes'){
+      if(strtolower(trim($chat_msg))!='yes'){
         $this->signin();
       } else {
         if (!isset($_SESSION['demail'])){
@@ -756,7 +759,13 @@ public function logout() {
 		$data = array('demail', 'loggedin');
 		$this->session->unset_userdata($data);
 
-		redirect('home');
+		$data = array(
+                    "feedback"=>[
+                      "a"=>"You did logout",
+                      "b"=> "Hope to see you again soon "
+                    ],
+                    "nextUrl"=>"signin");   
+                  echo json_encode($data);
 	}
 
 
