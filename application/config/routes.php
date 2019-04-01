@@ -21,6 +21,7 @@ $route['logout'] = 'index/logout';
 $route['user_cv_preview'] = 'index/user_cv_preview_get';
 $route['create_new_cv'] = 'index/create_new_cv_post';
 $route['test'] = 'index/check_last_id';
+$route['test1'] = 'index/check_redirect';
 $route['new_cv_parser/(:any)/(:any)/(:any)'] = 'index/new_cv_parser_post';
 $route['new_cv_parser/(:any)/(:any)'] = 'index/new_cv_parser_post';
 $route['preview_cv'] = 'index/list_cv_to_preview';
@@ -34,6 +35,9 @@ $route['upgrade'] = 'dashboard/payment';
 $route['donate'] = 'index/donation';
 $route['payment_done'] = 'dashboard/payment_success';
 $route['start_payment'] = 'dashboard/start_payment';
+$route['start_donation'] = 'index/start_donation';
+$route['set_new_password'] = 'index/set_new_password';
+$route['submit_contact'] = 'index/submit_contact';
 
 
 $route['404_override'] = '';

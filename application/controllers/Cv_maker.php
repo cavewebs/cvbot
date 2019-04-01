@@ -99,7 +99,7 @@ class Cv_maker extends Index {
         }
       }
 
-    public function name_get() {
+  public function name_get() {
     $this->load->helper('form');
     $this->load->library('form_validation');
     $this->load->helper('string');

@@ -52,7 +52,7 @@
                 <span class="probootstrap-price-per-month">Forever</span>
               </div>
                <ul style="list-style: none;">
-                <li> <i class="text-primary fa fa-check" aria-hidden="true"> </i> Unlimited CV downloads Per month</li>
+                <li> <i class="text-primary fa fa-check" aria-hidden="true"> </i> Unlimited CV downloads</li>
                 <li> <i class="text-primary fa fa-check" aria-hidden="true"> </i> Create Unlimited CVs </li>
                 <li><i class="text-primary fa fa-times" aria-hidden="true"> </i> Create CVs for Different People </li>
                 <li> <i class="text-primary fa fa-check" aria-hidden="true"> </i> Edit CVs </li>
@@ -79,7 +79,7 @@
                 <span class="probootstrap-price-per-month">per month</span>
               </div>
                <ul style="list-style: none;">
-                <li> <i class="text-primary fa fa-check" aria-hidden="true"> </i> 5 Free CV downloads Per month</li>
+                <li> <i class="text-primary fa fa-check" aria-hidden="true"> </i> Unlimited CV downloads</li>
                 <li> <i class="text-primary fa fa-check" aria-hidden="true"> </i> Create Unlimited CVs </li>
                 <li><i class="text-primary fa fa-check" aria-hidden="true"> </i> Create CVs for Different People </li>
                 <li> <i class="text-primary fa fa-check" aria-hidden="true"> </i> Edit CVs </li>
@@ -105,15 +105,15 @@
                 <span class="probootstrap-price-per-month">For Price</span>
               </div>
                <ul style="list-style: none;">
-                <li> <i class="text-primary fa fa-check" aria-hidden="true"> </i> 5 Free CV downloads Per month</li>
-                <li> <i class="text-primary fa fa-check" aria-hidden="true"> </i> Create Unlimited CVs </li>
-                <li><i class="text-primary fa fa-check" aria-hidden="true"> </i> Create CVs for Different People </li>
-                <li> <i class="text-primary fa fa-check" aria-hidden="true"> </i> Edit CVs </li>
-                <li> <i class="text-primary fa fa-check" aria-hidden="true"> </i> Let Employers Contact you</li>
-                <li> <i class="text-primary fa fa-check" aria-hidden="true"> </i> Get Job alerts</li>
+                <li> <i class="text-primary fa fa-check" aria-hidden="true"> </i> Get access to API</li>
+                <li> <i class="text-primary fa fa-check" aria-hidden="true"> </i> Embed whitelist chat on your website </li>
+                <li><i class="text-primary fa fa-check" aria-hidden="true"> </i> Facebook, Telegram, Custom Chat Bot</li>
+                <li> <i class="text-primary fa fa-check" aria-hidden="true"> </i> Online CV builder</li>
+                <li> <i class="text-primary fa fa-check" aria-hidden="true"> </i> Job Portal</li>
+                <li> <i class="text-primary fa fa-check" aria-hidden="true"> </i> Mobile App</li>
               </ul>
 
-              <p><a href="#" onclick="contact()" class="btn btn-primary btn-lg">Contact Us</a></p>
+              <p><a href="#" onclick="contact()" class="btn btn-primary btn-lg">Contact Me</a></p>
 
             </div>
           </div>

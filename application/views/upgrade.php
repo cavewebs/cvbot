@@ -2,7 +2,7 @@
       <div class="container">
         <div class="row">
           <div class="col-md-8 text-left probootstrap-hero-text probootstrap-animate" data-animate-effect="fadeIn">
-            <p> Enjoy Unlimited Access to all resources and increased calls per minute </p>
+            <p> Remove restrictions by subscribing to a plan below  </p>
           </div>
         </div>
       </div>
@@ -18,11 +18,11 @@
                   <label>Please Choose Your Billing Plan</label>
                   <select id="bplan" onchange="calcBplan()" required class="form-control">
                     <option>Please Select Plan</option>
-                    <option value="2937"> Standard Trial @N10.99 </option>
-                    <option value="2932"> BASIC @ &#163;1.00 </option>
-                    <option value="2933"> Standard  &#163;5.00 </option>
-                    <option value="2934"> Premium Monthly @ &#163;5.00 </option>
-                    <option value="2935"> Premium Yearly @ &#163;50.00</option>
+                    <option value="1"> Standard Trial @N10.99 </option>
+                    <option value="2"> Basic @ &#163;1.00 </option>
+                    <option value="3"> Standard  &#163;5.00 </option>
+                    <option value="4180"> Premium Monthly @ &#163;5.00 </option>
+                    <option value="4181"> Premium Yearly @ &#163;50.00</option>
                   </select>
                 </div>
                 <div class="form-group col-sm-12">
@@ -30,36 +30,35 @@
                 </div>
               </form>
                   <script>
-                    const API_publicKey = "FLWPUBK-24bf97d1f84bb06694e82be2623e6fee-X";
- // const API_publicKey = "FLWPUBK-24bf97d1f84bb06694e82be2623e6fee-X";
+                    const API_publicKey = "FLWPUBK-079cde3786eb9a192226829e36aae9dd-X";
 
                     function calcBplan(){
                     var plan = $("#bplan").val();
                     var planAmt = 0;
                    
-                    if (plan==='2932'){
+                    if (plan==='2'){
                       planAmt = 450.00;
-                      metaname = "BASIC";
-                      metavalue = "Forever";
+                      metaname = "Forever";
+                      metavalue = "Basic";
                     }
-                    if (plan==='2933'){
+                    if (plan==='3'){
                       planAmt = 2400.00;
                       metavalue = "Forever";
-                      metaname = "Standard Forever";
+                      metaname = "Standard";
                     }
-                    if (plan==='2934'){
+                    if (plan==='4180'){
                       metavalue = "30 Days";
                       metaname = "Premium Monthly";
                       planAmt = 2400.00;
                     }
-                    if (plan==='2935'){
+                    if (plan==='4181'){
                       metavalue = "365 Days";
                       metaname = "Premium Yearly";
                       planAmt = 24500.99;
                     }
-                     if (plan==='2937'){
-                      metavalue = "7 Days";
-                      metaname = "Test Weekly";
+                     if (plan==='1'){
+                      metavalue = "Forever";
+                      metaname = "Test";
                       planAmt = 10.99;
                     }
                     return [planAmt, metaname, metavalue, plan];

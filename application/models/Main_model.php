@@ -24,7 +24,8 @@ $this->db->update('user_cv_downloads', array('dl_count'=>$newtot), array("dl_id"
     $this->db->insert('user_cv_downloads', array('dl_count'=>'1', 'dl_uc_id'=>$uc_id));
   }
 }
- function check_downloads($cv_id){
+
+function check_downloads($cv_id){
   $dcv = $this->db->get_where('user_cvs', array('uc_title'=>$cv_id))->row();
   $uc_id = $dcv->uc_id;
   $plan = $dcv->uc_plan;
@@ -35,9 +36,29 @@ $this->db->update('user_cv_downloads', array('dl_count'=>$newtot), array("dl_id"
   } else{
     return true;
   }
-} else{
-   $this->db->insert('user_cv_downloads', array('dl_count'=>'1', 'dl_uc_id'=>$uc_id));
+  } else{
+     $this->db->insert('user_cv_downloads', array('dl_count'=>'1', 'dl_uc_id'=>$uc_id));
+  }
 }
+
+function cv_details($cv_title){
+  $qry = $this->db->get_where('user_cvs', array('uc_title'=>$cv_title))->row();
+  if($qry){
+    return $qry;
+    } else {
+    return false;
+  }
+}
+
+function check_freeplan_cv_id($cv_title){
+  // $cvid = $this->cv_details($cv_title)->uc_u_id;
+  // $this->db->select_max('uc_id');
+  // $max_cv_id = $this->db->get_where('user_cvs', array('uc_u_id'=>$cvid))->row()->uc_id;
+  // if(($this->cv_details($cv_title)->uc_id < $max_cv_id) AND ($this->user_details()->user_plan=='FREE')){
+  //   return false;
+  // } else {
+    return true;
+  // }
 }
 
  public function pswd_set($email, $psw) {
@@ -100,6 +121,7 @@ public function update_progress($cv_id, $nextUrl){
     }
     
   }
+  
   public function reverify() {
    $email = $_SESSION['demail'];
        $this->load->library('email');
@@ -475,4 +497,19 @@ DBD;
     return FALSE;
   }
   }
+
+
+ public function reset() {
+    $code = $this->input->post('message', true);
+    $email_query = $this->db->query("SELECT * FROM users WHERE user_code='$code'");
+    $email_result = $email_query->row_array();
+    $email = $email_result['user_email'];
+    
+    $query = $this->db->query("UPDATE users SET user_pswd='$password', user_code=0 WHERE user_email='$email'");
+    if($query) {
+      return true;
+     } 
+      else {return false;}
+  }
+
 }

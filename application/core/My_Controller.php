@@ -22,8 +22,15 @@ class My_Controller extends CI_Controller {
     if ($this->session->loggedin) {
       return true;
     } else {
-            $this->session->set_userdata('page_url',  current_url());
-      redirect(site_url('home'));
+      $data = array(
+          "feedback"=>[
+            "a"=>"Sorry the page you tried to visit requires you to login",
+            "b"=>"What is your Email, let me check if you are registered",
+            ],
+          "nextUrl"=>"create_new_cv");   
+            $_SESSION['home_message'] = $data;  
+           $this->session->mark_as_temp('home_message', 40); 
+            redirect(site_url());
     }
   }
 

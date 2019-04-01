@@ -79,11 +79,168 @@ echo $e_name;
     $user= $this->db->get_where('users', array('user_email'=>$this->session->demail))->row();
     if($user){
     $data['user'] = $user;   
-    $data['trx_ref'] = "QCV-".$user->user_id."-".time(); } else { $data['trx_ref'] = "QCV-".$user."-".time(); $data['user'] = "donor";} 
-    $this->header($this->site_name." | Upgrade your Account ");
+    $data['trx_ref'] = "QCV-".$user->user_id."-".time(); } else { $data['trx_ref'] = "QCV-dn0-".time(); $data['user'] = "donor";} 
+    $this->header($this->site_name." | Donate to QuickCV ");
     $this->load->view('donate', $data);
     $this->load->view('footer');
     
+  }
+
+  public function start_donation() {
+    $this->load->helper('form');
+    $amt = $this->input->post('amt', true);
+    $trx = $this->input->post('trx', true);
+    $userid = $this->input->post('userid', true);
+    if($this->db->insert('subscriptions', array('s_userid'=>$userid, 's_ref'=>$trx, 's_amt'=>$amt))){
+      echo "true";
+    }
+  }
+
+
+  public function donation_success(){
+    $this->load->library('curl');
+    $this->load->helper('form');
+    $txref = $_GET['txref'];
+    echo $txref;    
+      if ($txref) {
+      $trnrecord = $this->db->get_where('subscriptions', array('s_ref'=>$txref))->row();
+      if ($trnrecord){    
+        $ref = $trnrecord->s_ref;
+        $amount = $trnrecord->s_amt; //Correct Amount from Server
+        $currency = "NGN"; //Correct Currency from Server
+        $query = array(
+            // "SECKEY" => "FLWSECK-e6db11d1f8a6208de8cb2f94e293450e-X",
+            "SECKEY" => "FLWSECK-e6ec633ceeda5974fcb4294ff2d24f66-X",
+            "txref" => $ref
+        );
+        $data_string = json_encode($query);
+                      
+          // $ch = curl_init('https://ravesandboxapi.flutterwave.com/flwv3-pug/getpaidx/api/v2/verify');                                                                      
+          $ch = curl_init('https://api.ravepay.co/flwv3-pug/getpaidx/api/v2/verify');                                                                      
+          curl_setopt($ch, CURLOPT_CUSTOMREQUEST, "POST");
+          curl_setopt($ch, CURLOPT_POSTFIELDS, $data_string);                                              
+          curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+          curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+          curl_setopt($ch, CURLOPT_HTTPHEADER, array('Content-Type: application/json'));
+          $response = curl_exec($ch);
+          $header_size = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
+          $header = substr($response, 0, $header_size);
+          $body = substr($response, $header_size);
+          curl_close($ch);
+          $resp = json_decode($response, true);
+          $paymentStatus = $resp['data']['status'];
+          $paymentRef = $resp['data']['flwref'];
+          $chargeResponsecode = $resp['data']['chargecode'];
+          $chargeAmount = $resp['data']['amount'];
+          $paymentPlan = $resp['data']['paymentplan'];
+          $chargeCurrency = $resp['data']['currency'];
+          $startdate = $resp['data']['meta'][0]['updatedAt'];
+          $interval = $resp['data']['meta'][0]['metavalue'];
+          // echo $paymentStatus = $resp['data']['meta'][0]['updatedAt'];
+          if (($chargeResponsecode == "00" || $chargeResponsecode == "0") && ($chargeAmount == $amount)  && ($chargeCurrency == $currency)) {
+              $s_userid = $trnrecord->s_userid;
+              $startdate1 = strtotime($startdate);
+            $updateData = array(
+              's_expires'=> "Never",
+              's_date'=> $startdate,
+                  's_plan'=>"Donation",
+              's_flwref'=>$paymentRef,
+              's_status'=> $paymentStatus
+           );
+            $where = 's_id = "'.$trnrecord->s_id.'"';
+            // $updatePay = $this->db->update_string('subscriptions', $updateData, $where);
+            $updatePay = $this->db->update('subscriptions', $updateData, $where);
+            if ($updatePay){
+              $cardDetails = array(
+                'uc_cardno'=> $resp['data']['card']['cardBIN']." xxxx xxxx ".$resp['data']['card']['last4digits'],
+                'uc_expiry'=> $resp['data']['card']['expirymonth']."/".$resp['data']['card']['expiryyear'],
+                'uc_vendor'=> $resp['data']['card']['type'],
+                'uc_lifetoken'=> $resp['data']['card']['life_time_token'],
+                'uc_userid'=> $s_userid
+             );
+
+              $recordCard = $this->db->insert('user_cards', $cardDetails);
+              $metaname = "Donation";
+                     
+            }
+            if($recordCard){
+              $data = array(
+                "feedback"=>[
+                  "b"=>"Thank you so much, for your Kind donation.",
+                  "f"=>"We are so excited and really grateful for this show of love and support"
+                ],
+                "nextUrl"=>"create_new_cv");   
+                  $_SESSION['home_message'] = $data;  
+                 $this->session->mark_as_temp('home_message', 40); 
+            redirect(site_url());
+            }
+                //Give Value and return to Success page
+          } 
+          else {
+               $data = array(
+                "feedback"=>[
+                  "b"=>"Unfortunately your donation was not successful, reason is  $paymentStatus",
+                  "f"=>"Do try again, or contact support for additional help",
+                ],
+                "nextUrl"=>"create_new_cv");   
+          echo json_encode($data);
+          }//
+          }//if trnrecord 
+          else{
+        redirect(site_url('dashboard?status=no_trxref'));
+        } 
+    }//if trnx
+  }
+
+  function submit_contact(){
+    $this->load->helper('form');
+    $this->load->library('form_validation');
+    $this->load->library('email');
+    $msg = $this->input->post('contactmsg', true);
+    $email = $this->input->post('email', true);
+    $name = $this->input->post('name', true);
+    $subject = $this->input->post('subject', true);
+    // $this->form_validation->set_error_delimiters('', '');
+    $this->form_validation->set_rules('contactmsg', 'Message', 'trim|required|min_length[10]');
+    $this->form_validation->set_rules('email', 'Email', 'trim|required|valid_email');
+    $this->form_validation->set_rules('name', 'Name', 'trim|required');
+    $this->form_validation->set_rules('subject', 'subject', 'trim|required');
+    if ($this->form_validation->run() === FALSE){
+      echo validation_errors();
+    } else {
+      $body = "Subject". $subject."<br> <br>". $msg."<br> <br>From: ". $name ;
+      $this->email->from($email, $name);
+      $this->email->to($email);
+      $this->email->subject("Contat Form From QuickCV with Subject ".$subject);
+      $this->email->message($body);
+      $this->email->set_mailtype('html');
+      $this->email->send();
+
+      echo "true";
+    }
+  }
+  function check_redirect(){
+    if($this->session->loggedin){
+        $data = array(
+              "feedback"=>[
+                "b"=>"Thank you so much, ".$_SESSION['uname'].", You have successfully subscibed for the $metaname plan",
+                "f"=>"You have unlocked access to a whole new possibilities"],
+                 "nextUrl"=>"create_new_cv"
+              ); 
+              $_SESSION['home_message'] = $data;  
+             $this->session->mark_as_temp('home_message', 40); 
+      redirect(site_url());
+    } else {
+      $data = array(
+          "feedback"=>[
+            "a"=>"Sorry the page you tried to visit requires you to login",
+            "b"=>"What is your Email, let me check if you are registered",
+            ],
+          "nextUrl"=>"signin");   
+            $_SESSION['home_message'] = $data;  
+           $this->session->mark_as_temp('home_message', 40); 
+            redirect(site_url());
+    }
   }
 
 
@@ -106,15 +263,15 @@ public function list_cv_to_preview(){
   $feedback[] = "There are $totcv CVs on your account, below you will find the links to preview and download";
   foreach ($cvs as $i => $value) {
   $pg = "'preview_cv/".$value->uc_title."'";
-  $dd = 'onclick="puyModal({title:'.$tt.',loadPage:'.$pg.'})"';
-  $feedback[] =  "CV ".($i+1)." <a href='#' class='by'".$dd." >Click to See!</a>
+  $dd = 'onclick="puyModal({title:'.$tt.',loadPage:'.$pg.', showFooter: true})"';
+  $feedback[] =  "CV ".($i+1)." <a href='#' class='by'".$dd." >Click to Preview!</a>
   ";
   $preview_link[] = $value->uc_title;
   }
   $data = array(
   "feedback"=>$feedback,
   "preview_link"=>$preview_link,
-  "nextUrl"=>"preview_cv");   
+  "nextUrl"=>"create_new_cv");   
   echo json_encode($data);
 }
 
@@ -128,6 +285,9 @@ public function list_cv_to_preview(){
   public function download_cv_post() {
     $template  = $this->uri->segment(2);
     $cv_id = $this->session->userdata['preview_cv_id'];
+    $basic = "basic";
+    $standard = "standard";
+    if($this->Main_model->check_freeplan_cv_id($cv_id)){
     $reason = $this->Main_model->check_downloads($cv_id);
    if($reason){
     $data = array(
@@ -135,43 +295,54 @@ public function list_cv_to_preview(){
           "a"=>"Great Job, Your CV is ready, please <a href='download_now/".$template."'><b>Click Here </b></a> to Download",
           "b"=>"Donations are Welcome if you please. <a href='#' onclick='donate()'><b>Donate Now</b></a>",
         ],
-        "nextUrl"=>"create_new_cv_post");   
+        "nextUrl"=>"create_new_cv");   
           echo json_encode($data);
     } else{
-      $basic = "basic";
-      $standard = "standard";
       $data = array(
         "feedback"=>[
           "a"=>"Sorry, you are on the <b>FREE Plan</a> and you have exhuasted your allowed number of Downloads",
-          "e"=>"In order to access unlimited downloads, please <a href='#' onclick='upgrade(".$basic.")'><b>Upgrade</b></a> to the BASIC Plan for Just $1.00; You own your CV forever and will never have to pay for it again ",
-          "b"=>"Need More than 1 CV? <a href='#' onclick='upgrade(".$standard.")'><b>Upgrade</b></a> to the STANDARD plan for Just $5.00; Create Unlimited  CVs for yourself and own them forever",
-          "c"=>"<a href='#' data-toggle='modal' data-target='pvframe'>Click Here</a> for additional pricing info",
+          "e"=>"In order to access unlimited downloads, please <a href='#' onclick='upgrade(".$basic.")'><b>Upgrade</b></a> to the BASIC Plan for Just &#163;1.00 (&#20A6;473); You own your CV forever and will never have to pay for it again ",
+          "b"=>"Need More than 1 CV? <a href='#' onclick='upgrade(".$standard.")'><b>Upgrade</b></a> to the STANDARD plan for Just &#163;5.00; Create Unlimited  CVs for yourself and own them forever",
+          "c"=>"<a href='#' onclick='pricing()'>Click Here</a> for additional pricing info",
         ],
         "nextUrl"=>"create_new_cv_post");   
+          echo json_encode($data);
+    }
+     }
+    else{
+      $data = array(
+        "feedback"=>[
+      "a"=>"Sorry, you are on the <b>FREE Plan</b>. You can only download one (1) resume/CV",
+          "e"=>"In order to access unlimited Resumes and downloads, please <a href='#' onclick='upgrade(".$basic.")'><b>Upgrade</b></a> to the <b>BASIC</a> Plan for Just &#163;1.00 (&#8358;475.30); You own your CV forever and will never have to pay for it again ",
+          "b"=>"Need More than 1 CV? <a href='#' onclick='upgrade(".$standard.")'><b>Upgrade</b></a> to the STANDARD plan for Just &#163;5.00 (&#8358;2,370.40); Create Unlimited  CVs for yourself and own them forever",
+          "c"=>"<a href='#' onclick='pricing()'>Click Here</a> for additional pricing info",],
+        "nextUrl"=>"create_new_cv");   
           echo json_encode($data);
     }
   } 
 
  public function download_now() {
     $cv_id = $this->session->userdata['preview_cv_id'];
-    $data = $this->Cv_maker_model->preview_cv($cv_id);
-          $template  = $this->uri->segment(2);
-        
-    $this->load->library('pdf'); // change to pdf_ssl for ssl
-    $filename = $this->session->userdata['uname']."_CV";
-    $html = $this->load->view($template, $data, true); 
-    // echo $html;
-    $this->dompdf->loadHtml($html);
     
-    // (Optional) Setup the paper size and orientation
-    $this->dompdf->setPaper('letter', 'potrait');
-    
-    // Render the HTML as PDF
-    $this->dompdf->render();
-        
-        // Output the generated PDF (1 = download and 0 = preview)
-    $this->dompdf->stream($filename."_CV.pdf", array("Attachment"=>1));
-    $this->Main_model->update_download($cv_id);
+      $data = $this->Cv_maker_model->preview_cv($cv_id);
+      $template  = $this->uri->segment(2);
+          
+      $this->load->library('pdf'); // change to pdf_ssl for ssl
+      $filename = $this->session->userdata['uname']."_CV";
+      $html = $this->load->view($template, $data, true); 
+      // echo $html;
+      $this->dompdf->loadHtml($html);
+      
+      // (Optional) Setup the paper size and orientation
+      $this->dompdf->setPaper('A4', 'potrait');
+      
+      // Render the HTML as PDF
+      $this->dompdf->render();
+          
+          // Output the generated PDF (1 = download and 0 = preview)
+      $this->dompdf->stream($filename."pdf", array("Attachment"=>1));
+      $this->Main_model->update_download($cv_id);
+   
   } 
 
   public function preview_cv_post() {
@@ -196,7 +367,7 @@ public function list_cv_to_preview(){
         $this->session->set_userdata('cv_id', $cv_id);
           $data = array(
         "feedback"=>[
-          "a"=>"I will need you to provide me with your <b>Personal Info</b>; Make sure it is accurate and the same with what is on your certificates. as employers frown at ",
+          "a"=>"I will need you to provide me with your <b>Personal Info</b>; Make sure it is accurate and the same with what is on your certificates.",
           "e"=>"Employers are less likely to believe you when your personal information on your CV and certificates do not tally ",
           "b"=>"What is your Surname? (Some refer to it as Last Name or Family Name)"
         ],
@@ -240,7 +411,7 @@ public function list_cv_to_preview(){
       {
         $data = array(
           "feedback"=>[
-            "a"=>$chat_msg ." is not a valid response. Please reply with either Edit or New"
+            "a"=>$chat_msg ." is not a valid response. Please reply with either Logout, New or Preview"
           ],
           "nextUrl"=>"create_new_cv");   
          echo json_encode($data);
@@ -350,14 +521,16 @@ public function list_cv_to_preview(){
 
           if($result) {
             $this->session->set_userdata('loggedin', TRUE);
+            // redirect(site_url(), 'refresh');
+
             $cvs = $this->Main_model->list_cvs();
             if($cvs->num_rows()>0){
              
               $data = array("feedback"=> [
-                "s"=>"GREAT, now I am sure you are ".$_SESSION['uname'], 
-                "b" => "Give me a minute let me pull up your CVs", 
+                "s"=>"GREAT, now I am sure you are ".$_SESSION['uname'].", Give me a minute let me pull up your CVs", 
                 "c" => "I found ".$cvs->num_rows()." CVs in your account",
-                "a" => "Reply with 'Edit' (without quotes) if you want to edit a CV",
+                // "a" => "Reply with 'Edit' (without quotes) if you want to edit a CV",
+                "d" => "Reply with <b>'preview'</b> (without quotes) if you want to preview and download a CV",
                 "e" => "Reply with 'New' (without quotes) if you want to create a new CV"],
                 "nextUrl"=>"create_new_cv"
               );
@@ -387,7 +560,7 @@ public function list_cv_to_preview(){
       }//else if no request to reset password FP
   }
   
-    public function name_get() {
+  public function name_get() {
     $this->load->helper('form');
     $this->load->library('form_validation');
     $this->load->helper('string');
@@ -587,7 +760,7 @@ DBD;
               $q = $this->db->insert('users', $data);
         if($q) {
 
-          $this->email->from('robbot@quickcv.online', 'Timchosen From Quick CV');
+          $this->email->from('robot@quickcv.online', 'Timchosen From Quick CV');
           $this->email->to($email);
           // $this->email->cc('another@another-example.com');
           // $this->email->bcc('them@their-example.com');
@@ -762,7 +935,8 @@ public function logout() {
 		$data = array(
                     "feedback"=>[
                       "a"=>"You did logout",
-                      "b"=> "Hope to see you again soon "
+                      "b"=> "Hope to see you again soon ",
+                      "c"=> "Want to login? Simply enter your email "
                     ],
                     "nextUrl"=>"signin");   
                   echo json_encode($data);
@@ -787,25 +961,26 @@ public function logout() {
 	public function reset() {
 		$this->load->helper('form');
     $this->load->library('form_validation');
-		$this->form_validation->set_rules('message', 'Reset Code', 'required|min_length[8]|callback_check_code_exists');
+    $this->form_validation->set_error_delimiters('', '');
+		$this->form_validation->set_rules('message', 'Reset Code', 'required|min_length[8]|callback_check_fp_code_exists');
 		if ($this->form_validation->run()) {
-			if ($this->Main_model->reset()) {
-		    $data = array(
+       $data = array(
                 "feedback"=>[
-                  "b"=>"Common now, that was not so difficult right. You have changed your password successfully",
-                  "a"=>"Lets now see if you can login, please enter the new password"
+                      "a"=>"Alright ".$this->session->userdata['uname'].", please what is the password you would like to use?",
                 ],
-                "nextUrl"=>"login_now");   
+                "nextUrl"=>"set_new_password");   
                echo json_encode($data);
-			}else {
-				$data = array(
+			
+		} else {
+      $data = array(
                 "feedback"=>[
-                  "b"=>"OOPPZZ, now this is why humans are better at stuff like this, I have no idea what went wrong but i was unable to reset the password",
-                  "a"=>"Can you try again one more time please?"
+                  // "a"=>validation_errors(),
+                  "b"=>"The Reset Code you entered is not valid. Please check and try again?"
                 ],
-                "nextUrl"=>"reset");    
-			}
-		}
+                "nextUrl"=>"reset");   
+          echo json_encode($data); 
+
+    }
 		}
 
 		public function change_password() {
@@ -825,7 +1000,73 @@ public function logout() {
 			$this->footer();
 		}
 
-	
+  public function set_new_password() {
+      $this->load->helper('form');
+      $this->load->library('form_validation');
+      $chat_msg = $this->input->post('message', true);
+      $this->form_validation->set_error_delimiters('', '');
+      $this->form_validation->set_rules('message', 'Password', 'trim|required|min_length[6]|max_length[32]');
+      if ($this->form_validation->run() === FALSE){
+        $data = array(
+          "feedback"=>[
+            "a"=> validation_errors(),
+            "b"=>"Please try another combination; even I can easily guess this password in a few attempts - and am not the brightest of us yet"
+          ],
+          "nextUrl"=>"set_new_password");   
+         echo json_encode($data);
+
+      } else {
+        if (!isset($_SESSION['demail'])){
+          
+          $data = array(
+            "feedback"=>[
+              "a"=>"I am ashamed to say this, but honesty is the best policy right? Well something went wrong and I can't seem to know exactly what it is.",
+              "b"=>"Mind trying again? Please give me your email once again"
+            ],
+            "nextUrl"=>"signin");   
+           echo json_encode($data);
+
+            }
+            else
+            {
+              $email = $_SESSION['demail'];
+              $name = $_SESSION['uname'];
+              if ($this->Main_model->pswd_set($email, $chat_msg)) {
+                $this->session->set_userdata('loggedin', TRUE);
+                $cvs = $this->Main_model->list_cvs();
+                if($cvs->num_rows()>0){
+                 
+                  $data = array("feedback"=> [
+                    "s"=>"GREAT, now I am sure you are ".$_SESSION['uname'], 
+                    "b" => "Give me a minute let me pull up your CVs", 
+                    "c" => "I found ".$cvs->num_rows()." CVs in your account",
+                    "a" => "Reply with <b>'preview'</b> (without quotes) if you want to preview and download a CV",
+                    "e" => "Reply with 'New' (without quotes) if you want to create a new CV"],
+                    "nextUrl"=>"create_new_cv"
+                  );
+                }
+                else{
+                  $data = array("feedback"=>[
+                    "s"=>"Welcome back ".$_SESSION['uname'], 
+                    "b" => "Just a Minute let me pull up your CVs", 
+                    "c" => "I found no CVs in your account",
+                    "e" => "Reply with 'New' (without quotes) if you would like to create a new CV"],
+                 "nextUrl"=>"create_new_cv"
+                  );
+                }
+                echo  json_encode($data);
+              }  else{
+                $data = array(
+                "feedback"=>[
+                      "a"=>"NOT AGAIN: something went wrong again ".$name.", Pleas can you try typing your password one more time?",
+                ],
+                "nextUrl"=>"set_new_password");   
+               echo json_encode($data);
+              } 
+            } 
+    }//if no errorsform validation
+  }//end functon
+
 	public function resend() {
 		$data['site_name'] = $this->site_name;
 
@@ -839,7 +1080,6 @@ public function logout() {
 			$this->load->view('verify', $data);
 		
 	   	$this->load->view('footer');
-
 	}
 
 
@@ -852,6 +1092,16 @@ public function logout() {
 		{
 			return TRUE;
 		}
+    }
+
+    public function check_fp_code_exists($str){
+    $query =  $this->db->get_where('users', array('user_code'=>$str));
+    if ($query->result()==NULL){
+   return false;
+      }else
+    {
+      return TRUE;
+    }
     }
 
 }///end classs

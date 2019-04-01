@@ -20,37 +20,46 @@
                    
                 </div>
                 <div class="form-group col-sm-12">
-                  <button type="button" class="btn btn-primary" onClick="payWithRave()">Pay Now</button>
+                  <button type="button" class="btn btn-primary" onClick="donateNow()">Donate Now</button>
                 </div>
               </form>
                   <script>
-                    const API_publicKey = "FLWPUBK-24bf97d1f84bb06694e82be2623e6fee-X";
- // const API_publicKey = "FLWPUBK-24bf97d1f84bb06694e82be2623e6fee-X";
-
+                    const API_publicKey = "FLWPUBK-079cde3786eb9a192226829e36aae9dd-X";
                     function calcBplan(){
                     var plan = $("#bplan").val();                   
                       var metavalue = "Donation";
                      var  metaname = "Donation";
-                     var planAmt = (plan * 450);
+                     var planAmt = (plan * 469);
                     
                     return [planAmt, metaname, metavalue, plan];
                 }
 
-                      function payWithRave() {
+                      function donateNow() {
+                       <?php  if ($user =='donor'){
+                          $userId = '0';
+                          $user_name = 'Donor';
+                          $user_email = 'donor@quickcv.online';
+                        } else {
+                          $userId = $user->user_id;
+                          $user_name = $user->user_name;
+                          $user_email = $user->user_email;
+
+                        }
+                        ?>
                           var plan = calcBplan()[0];
                           var tref = "<?=$trx_ref?>";
-                          var user = <?=$user->user_id?>;
+                          var user = <?=$userId?>;
                           var ddata = "";
                           // alert("plan: "+plan+" User: "+user+" tref: "+tref);
-                          $.post("start_payment", {amt: plan , trx: tref, userid: user},
+                          $.post("start_donation", {amt: plan , trx: tref, userid: user},
                               function(data)
                               {          
                                 // alert(data);
                               if(data =='true'){ 
                                   var x = getpaidSetup({
                                   PBFPubKey: API_publicKey,
-                                  customer_email: "<?=$user->user_email?>",
-                                  $custname: "<?=$user->user_name?>", 
+                                  customer_email: "<?=$user_email?>",
+                                  $custname: "<?=$user_name?>", 
                                   amount: calcBplan()[0],
                                   customer_phone: "234099940409",
                                   currency: "NGN",

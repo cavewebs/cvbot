@@ -41,6 +41,9 @@ class Dashboard extends My_Controller {
 			echo "true";
 		}
 	}
+
+
+
 	
 	public function payment() {
 		$user= $this->db->get_where('users', array('user_email'=>$this->session->demail))->row();
@@ -88,7 +91,7 @@ class Dashboard extends My_Controller {
 			        $currency = "NGN"; //Correct Currency from Server
 			        $query = array(
 			            // "SECKEY" => "FLWSECK-e6db11d1f8a6208de8cb2f94e293450e-X",
-			            "SECKEY" => "FLWSECK-350bcf828a859c0b7b25e250aa3de337-X",
+			            "SECKEY" => "FLWSECK-e6ec633ceeda5974fcb4294ff2d24f66-X",
 			            "txref" => $ref
 			        );
 			        $data_string = json_encode($query);
@@ -144,39 +147,50 @@ class Dashboard extends My_Controller {
 			   			 );
 						      $recordCard = $this->db->insert('user_cards', $cardDetails);
                   $metaname = "FREE";
-                     if ($paymentPlan=='2932'){
-                      $metaname = "Basic Forever";
+                     if ($paymentPlan=='2'){
+                      $metaname = "Basic";
                     }
-                    if ($paymentPlan=='2933'){
-                      $metaname = "Standard Forever";
+                    if ($paymentPlan=='2'){
+                      $metaname = "Standard";
                     }
-                    if ($paymentPlan=='2934'){
+                    if ($paymentPlan=='4180'){
                       $metaname = "Premium Monthly";
                     }
-                    if ($paymentPlan=='2935'){
+                    if ($paymentPlan=='4181'){
                       $metaname = "Premium Yearly";
                     }
-                     if ($paymentPlan=='2937'){
-                      $metaname = "Test Weekly";
+                     if ($paymentPlan=='1'){
+                      $metaname = "Test";
                     }
             $where2 = 'user_id = "'.$trnrecord->s_userid.'"';
             $updatePlan = $this->db->update('users', array('user_plan'=>$metaname), $where2);
 						}
 						if($recordCard){
-       //        var_dump($recordCard);
-							// var_dump($updatePay);
-              // echo date("Y-m-d h:i:s", (strtotime("+".$interval, $startdate1)));
-		                redirect(site_url('dashboard?status=success'));
+							$data = array(
+				            "feedback"=>[
+				              "b"=>"Thank you so much, ".$_SESSION['uname'].", You have successfully subscibed for the $metaname plan",
+				              "f"=>"You have unlocked access to a whole new possibilities"
+				            ],
+				            "nextUrl"=>"create_new_cv");   
+				              $_SESSION['home_message'] = $data;  
+				             $this->session->mark_as_temp('home_message', 40); 
+			      			redirect(site_url());
 						}
 			          //Give Value and return to Success page
 			        } 
 			        else {
-		                redirect(site_url('dashboard?status=faked_details&cur='.$chargeCurrency.'stt='.$paymentStatus.'ref='.$resp));
+		               $data = array(
+				            "feedback"=>[
+				              "b"=>"Unfortunately $this->session->userdata['uname'], Your payment was not successful, reason is  $paymentStatus",
+				              "f"=>"Do try again, or contact support for additional help",
+				            ],
+				            "nextUrl"=>"create_new_cv");   
+				      echo json_encode($data);
 			        }//
 			    }//if trnrecord 
         	else{
 			redirect(site_url('dashboard?status=no_trxref'));
-        }
-    }//if trnx
-}
+	        }
+		    }//if trnx
+		}
 }

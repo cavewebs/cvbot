@@ -37,7 +37,7 @@ class Cv_maker_model extends Main_Model {
               "f"=>"What is your main phone number"
             ],
             "nextUrl"=>"new_cv_parser/tel/con",);   
-           echo json_encode($data);
+      echo json_encode($data);
 
 
     } else {
@@ -984,7 +984,7 @@ class Cv_maker_model extends Main_Model {
   /// Main referees Section
 
   public function ref_section($msg, $cv_id, $cv_item){
-    if(strtolower($msg)=="skip Refs"){
+    if(strtolower($msg)=="skip refs"){
       $data = array(
             "feedback"=>[
               "a"=>"You have skipped the <b>References Section</b>, I trust you know what you are doing.",
@@ -1226,7 +1226,7 @@ class Cv_maker_model extends Main_Model {
               "c"=>"Want to create another CV? yu can do so by typing 'New' (without quotes)",
               "d"=>"Type 'Logout' (without quotes) if you want to Sign Out now",
             ],
-            "nextUrl"=>"cv_preview/$cv_id",);   
+            "nextUrl"=>"create_new_cv",);   
       echo json_encode($data);
     }
     else {

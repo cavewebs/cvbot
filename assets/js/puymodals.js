@@ -196,9 +196,7 @@ function puyModal(options) {
     html += '<div class="modal-header modal-title" >';
     html += '<p class="h5" style="width: 100%; display:block">' + that.title + '</p>';
     html += '<div style="width:100%; display: block">';
-    html += '<a href="#1" onclick="daga('+prev+')"> Back</a>';
-    html += '<a href="#2" onclick="daga('+next+')"> Next</a>';
-    html += '<a href="#" onclick="dwnld()"> Download</a>';
+    html += '<a href="#" class="btn btn-primary btn-sm" onclick="dwnld()"><i class="fa fa-download " title="Download CV" aria-hidden="true"></i>   Download</a>';
     // html += '<a href="#" onclick="download()"> Download</a>';
     // html += '<a href="#3" onclick="daga("3")"> Tmp 3</a>';
     // html += '<a href="#4" onclick="daga(4)"> Tmp 4</a>';
@@ -231,7 +229,8 @@ function puyModal(options) {
   html += '</div>';
   if (that.showFooter) {
     html += '<div class="modal-footer puyModalFooter">';
-    html += '<button type="button" class="btn btn-primary" data-dismiss="modal">Close</button>';
+    html += '<a href="#1" onclick="daga('+prev+')"><i class="fa fa-arrow-circle-left text-primary" title="Quick Quick CV" aria-hidden="true"></i>   Previous Design</a>';
+    html += '<a href="#2" onclick="daga('+next+')"> <i class="fa fa-arrow-circle-right text-primary" title="Quick Quick CV" aria-hidden="true"></i>   Next Design</a>';    
     html += '</div>';
   }
   html += '</div>';
