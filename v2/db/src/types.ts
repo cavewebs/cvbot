@@ -43,6 +43,15 @@ export const StandingAnswers = z.object({
   salaryExpectation: z.string().optional(),
   willingToRelocate: z.boolean().optional(),
   pronouns: z.string().optional(),
+  demographics: z
+    .object({
+      gender: z.string().optional(),
+      race: z.string().optional(),
+      veteran: z.string().optional(),
+      disability: z.string().optional(),
+      sexualOrientation: z.string().optional(),
+    })
+    .optional(),
   other: z.record(z.string(), z.string()).default({}),
 });
 export type StandingAnswers = z.infer<typeof StandingAnswers>;
