@@ -147,6 +147,8 @@ const SPONSOR = /sponsor/i;
 // answers (keyed by question text, so they'd carry consent from one employer to the next) and never the LLM.
 const CONSENT = /\b(agree\w*|consent\w*|accept\w*|acknowledg\w*|certif\w*|attest\w*|confirm\w*|declar\w*|privacy|gdpr|retain|retention|data protection|terms\b)/i;
 const CHOICE = new Set<FormField["type"]>(["select", "multiselect", "radio", "checkbox"]);
+/** A choice field asking for consent/attestation: the user's call, per application. */
+export const isConsentField = (f: FormField): boolean => CHOICE.has(f.type) && CONSENT.test([f.label, ...(f.options ?? [])].join(" "));
 const SENSITIVE = /authori[sz]|citizen|visa|sponsor|employ(?:ment)? eligib|right to work|legally|work permit|eligible to work|relocat|salary|compensation|notice|start date|available to start|availability|when can you start|how soon|\bstart\b/i;
 
 /** The option exactly (or case-insensitively) equal to `a`; undefined if the field has options and none match. */
@@ -248,7 +250,7 @@ export async function prepareContent(
     // Consent/attestation checkboxes (R19): the user ticks these, never us or the LLM.
     // A choice field read without options (combobox loaded on demand or portalled) can't take a free-text answer.
     const noOptions = CHOICE.has(f.type) && f.type !== "checkbox" && !f.options?.length;
-    const consent = CHOICE.has(f.type) && CONSENT.test([f.label, ...(f.options ?? [])].join(" "));
+    const consent = isConsentField(f);
     if (noOptions || f.type === "file" || (f.type === "checkbox" && ((f.options?.length ?? 0) <= 1 || consent))) {
       if (f.required) unanswered.push(f);
       continue;

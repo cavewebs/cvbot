@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "../src/client.ts";
 import { applications, companies, jobs, matches, preferences, users } from "../src/schema.ts";
@@ -132,5 +132,15 @@ describe("expireStale", () => {
     expect(await get(t.id)).toMatchObject({ status: "skipped", reason: "tap-expired" });
     expect(await get(i.id)).toMatchObject({ status: "skipped", reason: "input-expired" });
     expect((await get(t2.id)).status).toBe("needs_tap");
+  });
+  it("a running row untouched for 30 minutes is failed/unconfirmed, never re-queued", async () => {
+    const old = await mkApp({ status: "running" });
+    const fresh = await mkApp({ status: "running" });
+    await db().execute(sql`update applications set updated_at = now() - interval '31 minutes' where id = ${old.id}`);
+    await db().execute(sql`update applications set updated_at = now() - interval '29 minutes' where id = ${fresh.id}`);
+    await expireStale();
+    const get = async (id: string) => (await db().select().from(applications).where(eq(applications.id, id)))[0];
+    expect(await get(old.id)).toMatchObject({ status: "failed", reason: "unconfirmed", claimedAt: null, attempts: 0 });
+    expect((await get(fresh.id)).status).toBe("running");
   });
 });

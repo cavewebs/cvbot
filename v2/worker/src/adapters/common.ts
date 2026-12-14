@@ -201,10 +201,12 @@ export async function submitForm(
   if (await detectChallenge(page)) return { kind: "challenge" };
   const before = page.url();
   try {
-    await button.click({ timeout: 10_000 });
+    await button.click({ trial: true, timeout: 10_000 }); // actionability only: nothing is clicked
   } catch (e) {
     return { kind: "error", message: `submit click failed: ${(e as Error).message.split("\n")[0]}` };
   }
+  // From here the click may have happened (a throw can be a navigation timeout after it): never return `error`.
+  await button.click({ timeout: 10_000, noWaitAfter: true }).catch(() => {});
   const timeout = timeoutMs;
   const frame = page.locator(CHALLENGE_FRAME).first();
   await Promise.race(

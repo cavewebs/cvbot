@@ -1,5 +1,18 @@
 export type AtsKind = "greenhouse" | "lever" | "ashby";
 
+/** Hosts the worker may open an employer page on: the ATS boards parseJobUrl accepts. */
+export const ATS_HOSTS: readonly string[] = ["job-boards.greenhouse.io", "boards.greenhouse.io", "jobs.lever.co", "jobs.ashbyhq.com"];
+
+/** True only for an https URL on an ATS host: a job URL from a feed or a user is never trusted to point elsewhere. */
+export function isAllowedApplyUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && ATS_HOSTS.includes(u.hostname.toLowerCase()) && !u.username && !u.password;
+  } catch {
+    return false;
+  }
+}
+
 export function parseJobUrl(url: string): { kind: AtsKind; slug: string; externalId: string } | null {
   let u: URL;
   try {

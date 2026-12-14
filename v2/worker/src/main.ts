@@ -42,8 +42,8 @@ async function matchAndPlan() {
   for (const { userId } of await db().select({ userId: profiles.userId }).from(profiles)) {
     await scoreNewMatches(userId).catch((e) => console.error(`scoring ${userId} failed`, e));
   }
-  await planAuto();
-  await expireStale();
+  await planAuto().catch((e) => console.error("planAuto failed", e));
+  await expireStale().catch((e) => console.error("expireStale failed", e)); // runs whatever planAuto did
 }
 
 /** Runs `fn` now and every `ms`; each job logs its own errors and never overlaps itself. */

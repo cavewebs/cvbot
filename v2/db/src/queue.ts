@@ -94,4 +94,9 @@ export async function expireStale(): Promise<void> {
       .where(and(eq(applications.status, status), lt(col, now)));
   await expire("needs_input", applications.inputExpiresAt, "input-expired");
   await expire("needs_tap", applications.tapExpiresAt, "tap-expired");
+  // A worker that died mid-submit: the click may have happened, so never re-queue; the user checks with the employer.
+  await db()
+    .update(applications)
+    .set({ status: "failed", reason: "unconfirmed", claimedAt: null })
+    .where(and(eq(applications.status, "running"), lt(applications.updatedAt, sql`now() - interval '30 minutes'`)));
 }

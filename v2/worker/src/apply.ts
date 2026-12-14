@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { chromium, type Browser, type Page, type Response } from "playwright";
 import {
   applications,
@@ -20,7 +20,8 @@ import type { AppContent, FormField, FormSpec } from "@cvbot/db/src/types.ts";
 import { detectClosed, MissingAnswer } from "./adapters/common.ts";
 import { greenhouse } from "./adapters/greenhouse.ts";
 import type { Adapter, AtsKind } from "./adapters/types.ts";
-import { normaliseQuestion, prepareContent } from "./tailor.ts";
+import { isAllowedApplyUrl } from "./feeds/url.ts";
+import { isConsentField, normaliseQuestion, prepareContent } from "./tailor.ts";
 import { readFile, renderCvPdf, storeFile } from "./render.ts";
 
 const DAY = 86_400_000;
@@ -52,9 +53,13 @@ export async function closeApplyBrowser() {
   if (b) await (await b).close().catch(() => {});
 }
 
+/** openPage refused the URL: not https on an ATS host. */
+class BadUrl extends Error {}
+
 const defaults: ApplyDeps = {
   adapterFor: (kind) => ADAPTERS[kind] ?? null,
   async openPage(url) {
+    if (!isAllowedApplyUrl(url)) throw new BadUrl(url); // defence in depth: never browse anywhere else
     const ctx = await (await getApplyBrowser()).newContext(); // one context per session
     try {
       const page = await ctx.newPage();
@@ -130,6 +135,7 @@ export async function runPrepare(app: Application, deps: Partial<ApplyDeps> = {}
     const adapter = r && d.adapterFor(r.kind);
     if (!adapter) return void (await skip("unsupported-ats"));
     if (!r.profile) return void (await skip("no-profile"));
+    if (r.job.closedAt) return void (await skip("closed"));
     const spec = await withSession(d, r.job.url, async (s) =>
       (await d.detectClosed(s.page, s.response)) ? null : adapter.readForm(s.page),
     );
@@ -146,9 +152,13 @@ export async function runPrepare(app: Application, deps: Partial<ApplyDeps> = {}
       ...spec,
       fields: spec.fields.filter((f) => !auto.has(f.id)),
     });
-    // The user's own answers for this application win and fill what tailoring couldn't.
+    // The user's own answers for this application win. Keyed by question text: an answer (consent above all) given to
+    // one wording is never filled into a field whose question changed under the same id, nor into a changed option list.
     const userAnswers = app.content?.userAnswers ?? {};
-    for (const f of spec.fields) if (userAnswers[f.id] && f.type !== "file") content.answers[f.id] = userAnswers[f.id];
+    for (const f of spec.fields) {
+      const a = userAnswers[normaliseQuestion(f.label)];
+      if (a && f.type !== "file" && (!f.options?.length || f.options.includes(a))) content.answers[f.id] = a;
+    }
     const left = unanswered.filter((f) => !content.answers[f.id]);
     const stored: AppContent = { ...content, ...(Object.keys(userAnswers).length && { userAnswers }) };
     const preparedAt = new Date(d.now());
@@ -175,6 +185,7 @@ export async function runPrepare(app: Application, deps: Partial<ApplyDeps> = {}
     });
   } catch (e) {
     console.error(`runPrepare ${app.id}`, e);
+    if (e instanceof BadUrl) return void (await skip("bad-url"));
     await retryOrSkip(app, "preparing", "preparing", (e as Error).message);
   }
 }
@@ -185,6 +196,7 @@ export async function runSubmit(app: Application, deps: Partial<ApplyDeps> = {})
   const r = await load(app);
   const adapter = r && d.adapterFor(r.kind);
   if (!adapter) return void (await transition(app.id, ["queued"], "skipped", { reason: "unsupported-ats" }));
+  if (r.job.closedAt) return void (await transition(app.id, ["queued"], "skipped", { reason: "closed" }));
   // Stale preparation: the profile changed after the content was made.
   if (!r.profile || !app.preparedAt || !app.formSpec || !app.content || !app.cvPdfKey || r.profile.updatedAt > app.preparedAt) {
     return void (await transition(app.id, ["queued"], "preparing"));
@@ -259,29 +271,42 @@ export async function runSubmit(app: Application, deps: Partial<ApplyDeps> = {})
   } catch (e) {
     console.error(`runSubmit ${app.id}`, e);
     if (clicked) await out("failed", { reason: "unconfirmed" });
+    else if (e instanceof BadUrl) await out("skipped", { reason: "bad-url" });
     else await retryOrSkip(app, "running", "queued", (e as Error).message);
   } finally {
     if (dir) await rm(dir, { recursive: true, force: true });
   }
 }
 
-/** Takes the user's answers for a needs_input application, remembers them and re-prepares. */
-export async function answerInput(appId: string, answers: Record<string, string>): Promise<void> {
-  const [app] = await db().select().from(applications).where(eq(applications.id, appId));
+/** Takes the user's answers for their own needs_input application, remembers reusable ones and re-prepares. */
+export async function answerInput(userId: string, appId: string, answers: Record<string, string>): Promise<void> {
+  const [row] = await db()
+    .select({ app: applications, kind: companies.atsKind })
+    .from(applications)
+    .innerJoin(jobs, eq(jobs.id, applications.jobId))
+    .innerJoin(companies, eq(companies.id, jobs.companyId))
+    .where(and(eq(applications.id, appId), eq(applications.userId, userId)));
+  const app = row?.app;
   if (!app || app.status !== "needs_input" || !app.content) throw new Error("application is not waiting for input");
   const asked = new Map((app.content.unanswered ?? []).map((u) => [u.id, u.label]));
-  const fields = new Map((app.formSpec?.fields ?? []).map((f) => [f.id, f]));
+  const spec = app.formSpec ?? { fields: [], hasCoverLetter: false, hash: "" };
+  const fields = new Map(spec.fields.map((f) => [f.id, f]));
   for (const [id, a] of Object.entries(answers)) {
     if (!asked.has(id)) throw new Error(`field ${id} was not asked`);
     const opts = fields.get(id)?.options;
     if (!a.trim() || (opts?.length && !opts.includes(a))) throw new Error(`invalid answer for ${id}`);
   }
   const { unanswered: _u, ...content } = app.content;
-  const userAnswers = { ...content.userAnswers, ...answers };
+  const keyed = Object.fromEntries(Object.entries(answers).map(([id, a]) => [normaliseQuestion(asked.get(id)!), a]));
+  const userAnswers = { ...content.userAnswers, ...keyed };
   if (!(await transition(appId, ["needs_input"], "preparing", { content: { ...content, userAnswers }, inputExpiresAt: null }))) {
     throw new Error("application is not waiting for input");
   }
+  // Consent and the adapter's own fields (contact, CV) stay with this application: never reused for other employers.
+  const auto = new Set(defaults.adapterFor(row.kind)?.autoFilledIds(spec) ?? []);
   for (const [id, answer] of Object.entries(answers)) {
+    const f = fields.get(id);
+    if (auto.has(id) || (f && isConsentField(f))) continue;
     const questionKey = normaliseQuestion(asked.get(id)!);
     await db()
       .insert(savedAnswers)

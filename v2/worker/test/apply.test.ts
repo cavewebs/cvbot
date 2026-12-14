@@ -7,6 +7,7 @@ import { answerInput, runPrepare, runSubmit, type ApplyDeps } from "../src/apply
 import type { Adapter, SubmitResult } from "../src/adapters/types.ts";
 import { MissingAnswer } from "../src/adapters/common.ts";
 import { setLlm, type Llm } from "../src/llm.ts";
+import { isAllowedApplyUrl } from "../src/feeds/url.ts";
 import { closeBrowser, storeFile } from "../src/render.ts";
 
 afterEach(() => { setLlm(null); vi.useRealTimers(); });
@@ -126,8 +127,10 @@ describe("apply state machine", () => {
     expect(exp).toBeGreaterThanOrEqual(3 * 86400_000 - 1000);
     expect(exp).toBeLessThan(3 * 86400_000 + 60_000);
 
-    await expect(answerInput(app.id, { first_name: "x" })).rejects.toThrow(/not asked/);
-    await answerInput(app.id, { q1: "Blue" });
+    await expect(answerInput(app.userId, app.id, { first_name: "x" })).rejects.toThrow(/not asked/);
+    const other = await mkApp();
+    await expect(answerInput(other.userId, app.id, { q1: "Blue" })).rejects.toThrow(/not waiting/); // not their application
+    await answerInput(app.userId, app.id, { q1: "Blue" });
     expect((await get(app.id)).status).toBe("preparing");
     const [saved] = await db().select().from(savedAnswers).where(eq(savedAnswers.userId, app.userId));
     expect(saved).toMatchObject({ questionKey: "favourite colour", answer: "Blue" });
@@ -208,9 +211,74 @@ describe("apply state machine", () => {
     const r = await get(app.id);
     expect(r.status).toBe("needs_input");
     expect(r.content?.unanswered).toEqual([{ id: "first_name", label: "First Name" }]);
-    await answerInput(app.id, { first_name: "Janet" });
+    await answerInput(app.userId, app.id, { first_name: "Janet" });
     await runPrepare(await get(app.id), deps(fakeAdapter()));
     expect((await get(app.id)).content?.answers.first_name).toBe("Janet"); // the user's answer outlives re-preparation
+    expect((await db().select().from(savedAnswers).where(eq(savedAnswers.userId, app.userId))).map((x) => x.questionKey)).toEqual(["favourite colour"]); // auto-filled first name: not saved for reuse
+  });
+
+  it("a consent answer is not reused when the question changes under the same id, nor saved", async () => {
+    fakeLlm();
+    const app = await mkApp();
+    await saveColour(app.userId);
+    const consent = (label: string): FormField => ({ id: "question_9", label, type: "checkbox", options: ["I agree"], required: true });
+    const v1 = [...FIELDS, consent("I consent to the privacy notice")];
+    await runPrepare(app, deps(fakeAdapter({ fields: v1 })));
+    expect((await get(app.id)).content?.unanswered).toEqual([{ id: "question_9", label: "I consent to the privacy notice" }]);
+    await answerInput(app.userId, app.id, { question_9: "I agree" });
+    expect((await db().select().from(savedAnswers).where(eq(savedAnswers.userId, app.userId))).map((x) => x.questionKey)).toEqual(["favourite colour"]);
+
+    const v2 = [...FIELDS, consent("I consent to my data being sold to partners")];
+    await runPrepare(await get(app.id), deps(fakeAdapter({ fields: v2 })));
+    const r = await get(app.id);
+    expect(r.status).toBe("needs_input");
+    expect(r.content?.answers.question_9).toBeUndefined();
+    expect(r.content?.unanswered).toEqual([{ id: "question_9", label: "I consent to my data being sold to partners" }]);
+
+    await db().update(applications).set({ status: "preparing" }).where(eq(applications.id, app.id));
+    await runPrepare(await get(app.id), deps(fakeAdapter({ fields: v1 }))); // original wording again: the answer applies
+    expect((await get(app.id)).content?.answers.question_9).toBe("I agree");
+  });
+
+  it("an answer no longer among the options is not used", async () => {
+    fakeLlm();
+    const app = await mkApp();
+    const pick = (options: string[]): FormField[] => [FIELDS[0], FIELDS[1], { id: "q1", label: "Favourite colour?", type: "select", options, required: true }];
+    await runPrepare(app, deps(fakeAdapter({ fields: pick(["Blue", "Red"]) })));
+    await answerInput(app.userId, app.id, { q1: "Blue" });
+    await db().delete(savedAnswers); // only the per-application answer is left
+    await runPrepare(await get(app.id), deps(fakeAdapter({ fields: pick(["Green", "Red"]) })));
+    expect(await get(app.id)).toMatchObject({ status: "needs_input" });
+  });
+
+  it("a closed job is skipped before any browser session", async () => {
+    fakeLlm();
+    const prep = await mkApp();
+    await db().update(jobs).set({ closedAt: new Date() }).where(eq(jobs.id, prep.jobId));
+    const d1 = deps(fakeAdapter());
+    await runPrepare(prep, d1);
+    expect(await get(prep.id)).toMatchObject({ status: "skipped", reason: "closed" });
+    const q = await queued();
+    await db().update(jobs).set({ closedAt: new Date() }).where(eq(jobs.id, q.jobId));
+    const d2 = deps(fakeAdapter());
+    await runSubmit(q, d2);
+    expect(await get(q.id)).toMatchObject({ status: "skipped", reason: "closed" });
+    expect(d1.opened + d2.opened).toBe(0);
+  });
+
+  it("submit throwing (the click may have happened) is failed/unconfirmed, never re-queued", async () => {
+    const app = await queued();
+    const ad = fakeAdapter();
+    ad.submit = async () => { throw new Error("navigation timeout"); };
+    await runSubmit(app, deps(ad));
+    expect(await get(app.id)).toMatchObject({ status: "failed", reason: "unconfirmed", attempts: 0 });
+  });
+
+  it("the apply URL guard only allows https ATS hosts", () => {
+    for (const ok of ["https://job-boards.greenhouse.io/acme/jobs/1", "https://boards.greenhouse.io/a/jobs/2", "https://jobs.lever.co/a/b", "https://jobs.ashbyhq.com/a/b"])
+      expect(isAllowedApplyUrl(ok)).toBe(true);
+    for (const bad of ["http://boards.greenhouse.io/a/jobs/1", "https://evil.example/a", "https://boards.greenhouse.io.evil.example/a", "https://u:p@jobs.lever.co/a/b", "file:///etc/passwd", "javascript:alert(1)", "not a url"])
+      expect(isAllowedApplyUrl(bad)).toBe(false);
   });
 
   it("closed posting is skipped", async () => {

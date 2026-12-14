@@ -7,7 +7,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { Profile, type AppContent } from "@cvbot/db/src/types.ts";
 import { greenhouse } from "../src/adapters/greenhouse.ts";
-import { detectChallenge, detectClosed, fillField, formHash, MissingAnswer } from "../src/adapters/common.ts";
+import { detectChallenge, detectClosed, fillField, formHash, MissingAnswer, submitForm } from "../src/adapters/common.ts";
+import type { Locator } from "playwright";
 
 const html = (f: string) => readFileSync(`${import.meta.dirname}/fixtures/forms/${f}.html`, "utf8");
 const pages: Record<string, [number, string]> = {
@@ -275,6 +276,34 @@ describe("greenhouse adapter", () => {
     await page.evaluate(() => document.querySelector("form")!.setAttribute("action", "/elsewhere"));
     expect(await greenhouse.submit(page, { timeoutMs: 5_000 })).toEqual({ kind: "unconfirmed" });
     expect(posts).toEqual(["/elsewhere"]);
+  }, 20_000);
+
+  it("a real click that throws (e.g. a navigation timeout after it fired) is unconfirmed, never error", async () => {
+    goLive();
+    await filled();
+    const real = page.locator("button[type=submit]").first();
+    const clicks: unknown[] = [];
+    const button = {
+      click: async (o?: { trial?: boolean }) => {
+        clicks.push(o);
+        if (o?.trial) return real.click(o); // actionability check passes
+        throw new Error("Timeout 10000ms exceeded while waiting for navigation"); // the click already happened
+      },
+    } as unknown as Locator;
+    const form = page.locator("form#application-form, form:has(#first_name)").first();
+    expect(await submitForm(page, form, button, /thank you for applying/i, { timeoutMs: 500 })).toEqual({ kind: "unconfirmed" });
+    expect(clicks).toHaveLength(2);
+  }, 20_000);
+
+  it("a button that is not actionable is error, without a click", async () => {
+    goLive();
+    await filled();
+    await page.evaluate(() => document.querySelector("button[type=submit]")!.setAttribute("disabled", ""));
+    const counts = await watchSubmit();
+    const form = page.locator("form#application-form, form:has(#first_name)").first();
+    const r = await submitForm(page, form, page.locator("button[type=submit]").first(), /thank you/i, { timeoutMs: 500 });
+    expect(r.kind).toBe("error");
+    expect(await counts()).toEqual({ clicks: 0, submits: 0 });
   }, 20_000);
 
   it("visible challenge returns challenge without clicking", async () => {
