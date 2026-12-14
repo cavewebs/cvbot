@@ -44,7 +44,10 @@ const foreignUrls = (text: string, profileText: string) =>
     // A "." after it may end a sentence in the profile; one followed by more URL characters extends it.
     .filter((u) => !new RegExp(`(?<![\\w-])${escapeRe(u)}(?![\\w/-]|\\.[\\w/-])`, "i").test(profileText));
 
-export function guardTailoring(profile: Profile, text: string, letter = false): string[] {
+const isBareDomain = (u: string) => !/^(?:https?:\/\/|www\.)/i.test(u) && !u.includes("/");
+
+/** `jobText` (letters only): a bare domain named in the posting ("Booking.com", "Node.js") is not invented. */
+export function guardTailoring(profile: Profile, text: string, letter = false, jobText = ""): string[] {
   const all = norm(strings(profile).join("\n"));
   const known = new Set(JSON.stringify(profile).match(YEAR));
   if (letter) {
@@ -52,7 +55,8 @@ export function guardTailoring(profile: Profile, text: string, letter = false): 
     known.add(String(y)).add(String(y + 1));
   }
   const bad = new Set((text.match(YEAR) ?? []).filter((y) => !known.has(y)));
-  if (letter) for (const u of foreignUrls(text, all)) bad.add(u);
+  // Letters: scheme/www./path URLs must be the profile's; a bare domain may also come from the job posting.
+  if (letter) for (const u of foreignUrls(text, all)) if (!isBareDomain(u) || foreignUrls(u, jobText).length) bad.add(u);
   if (!letter) {
     const orgs = [...profile.experience.map((e) => e.employer), ...profile.education.map((e) => e.institution)].map(norm).filter(Boolean);
     for (const m of text.matchAll(NAME_AFTER)) {
@@ -125,19 +129,23 @@ async function tailor(profile: Profile, job: Job, wantLetter: boolean) {
   const base =
     `${wrapUntrusted("candidate_profile", JSON.stringify(indexed))}\n\n${wrapUntrusted("job_posting", jobText)}` +
     `\n\n${wantLetter ? "Also write a short cover letter." : "Do not write a cover letter."}`;
+  const jobNorm = norm(`${job.title}\n${job.description ?? ""}`);
   let violations: string[] = [];
   for (let attempt = 0; attempt < 2; attempt++) {
     const retry = violations.length ? `\n\nYour previous attempt contained content not in the profile: ${violations.join(", ")}. Remove it.` : "";
     const t = await structured({ model: "smart", system: TAILOR_SYSTEM, user: base + retry, schema: Tailored });
     const cvText = render(profile, t);
     const letter = wantLetter && t.coverLetter ? cleanLetter(t.coverLetter) : undefined;
-    const prose = [t.summary, ...t.experience.flatMap((e) => e.bullets), letter ?? ""];
-    violations = [
-      ...guardTailoring(profile, cvText),
-      ...(letter ? guardTailoring(profile, letter, true) : []),
-      ...(prose.some((x) => SECTION_WORD.test(x)) ? ["section heading in text"] : []),
-    ];
+    const prose = [t.summary, ...t.experience.flatMap((e) => e.bullets)];
+    const cvBad = [...guardTailoring(profile, cvText), ...(prose.some((x) => SECTION_WORD.test(x)) ? ["section heading in text"] : [])];
+    const letterBad = letter
+      ? [...guardTailoring(profile, letter, true, jobNorm), ...(SECTION_WORD.test(letter) ? ["section heading in letter"] : [])]
+      : [];
+    violations = [...cvBad, ...letterBad];
     if (!violations.length) return { cvText, coverLetter: letter };
+    // Only the letter still fails after the retry: drop it, keep the application. A required letter field then
+    // goes to needs_input through the adapter's MissingAnswer.
+    if (attempt === 1 && !cvBad.length) return { cvText, coverLetter: undefined };
   }
   throw new TailoringViolation(violations);
 }
@@ -165,7 +173,7 @@ export const isConsentField = (f: FormField): boolean => CHOICE.has(f.type) && C
 const SENSITIVE = /authori[sz]|citizen|visa|sponsor|employ(?:ment)? eligib|right to work|legally|work permit|eligible to work|relocat|salary|compensation|notice|start date|available to start|availability|when can you start|how soon|\bstart\b/i;
 
 // R23: link fields are answered only from profile.links, matched by kind; never the LLM (it could invent a URL).
-const LINK = /\burls?\b|\blinks?\b|\bprofile\b|website|web site|personal site|homepage|portfolio|\bblog\b/i;
+const LINK = /\burls?\b|\blinks?\b|website|web site|personal site|homepage|portfolio|\bblog\b/i;
 const PLATFORM = /linked\s?in|git\s?hub/i;
 const LINK_KINDS = [/linked\s?in/i, /git\s?hub/i, /portfolio/i, /website|web site|personal site|homepage|blog/i];
 /** Says it wants a link, or is a short label naming a platform ("GitHub"); "How did you hear about us (LinkedIn)?" is not. */

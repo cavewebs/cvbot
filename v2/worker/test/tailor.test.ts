@@ -179,15 +179,17 @@ describe("prepareContent", () => {
     const p = { ...profile, experience: [{ ...profile.experience[0], title: "" }] };
     await expect(prepareContent(p, standing(), [], job, form([]))).resolves.toBeTruthy();
   });
-  it("cover letter may use the current year but not a job-posting or invented year", async () => {
+  it("cover letter may use the current year; a job-posting or invented year drops the letter", async () => {
     const j = { ...job, description: "Founded in 1999." } as unknown as Job;
     const now = String(new Date().getFullYear());
     fake({ tailored: [{ ...good, coverLetter: `Since ${now} I ...` }] });
     expect((await prepareContent(profile, standing(), [], j, form([], true))).content.coverLetter).toContain(now);
-    fake({ tailored: [{ ...good, coverLetter: "Since 1999 you ..." }] }); // job-posting years are not allowed
-    await expect(prepareContent(profile, standing(), [], j, form([], true))).rejects.toBeInstanceOf(TailoringViolation);
-    fake({ tailored: [{ ...good, coverLetter: "In 2031 I ..." }] });
-    await expect(prepareContent(profile, standing(), [], j, form([], true))).rejects.toBeInstanceOf(TailoringViolation);
+    for (const coverLetter of ["Since 1999 you ...", "In 2031 I ..."]) { // job-posting years are not allowed either
+      fake({ tailored: [{ ...good, coverLetter }] });
+      const r = await prepareContent(profile, standing(), [], j, form([], true));
+      expect(r.content.coverLetter).toBeUndefined();
+      expect(r.content.cvText).toContain("Engineer since 2015.");
+    }
   });
 });
 
@@ -449,5 +451,40 @@ describe("URL backstop, round 2", () => {
     expect((await prepareContent(site, standing(), [], job, form([gh]))).content.answers.gh).toBe("https://www.linkedin.com/in/janedoe");
     const blog = field({ id: "b", label: "Your blog", required: false });
     expect((await prepareContent(site, standing(), [], job, form([blog]))).content.answers.b).toBeUndefined();
+  });
+});
+
+describe("letter URLs scoped to the job (round 3)", () => {
+  const letterFor = async (coverLetter: string, description: string, title = "Engineer") => {
+    const f = fake({ tailored: [{ ...good, coverLetter }] });
+    const j = { ...job, title, description } as unknown as Job;
+    const r = await prepareContent(profile, standing(), [], j, form([], true));
+    return { letter: r.content.coverLetter, calls: f.tailorCalls };
+  };
+  it("a letter naming Booking.com for a Booking.com job passes", async () => {
+    expect((await letterFor("I'd love to join Booking.com.", "Booking.com connects travellers.")).letter).toBe("I'd love to join Booking.com.");
+  });
+  it("a letter using Node.js present in the job text passes", async () => {
+    expect((await letterFor("I enjoy Node.js work.", "We use Node.js and Postgres.")).letter).toBe("I enjoy Node.js work.");
+  });
+  it("an invented personal domain fails, and a job-text domain can't excuse a path URL", async () => {
+    expect(guardTailoring(profile, "See janedoe.dev.", true, "we hire")).toEqual(["janedoe.dev"]);
+    expect(guardTailoring(profile, "See booking.com/careers.", true, "booking.com")).toEqual(["booking.com/careers"]);
+    expect(guardTailoring(profile, "See www.booking.com.", true, "booking.com")).toEqual(["www.booking.com"]);
+  });
+  it("a letter still violating after the retry is dropped; tailoring does not throw", async () => {
+    const r = await letterFor("Visit janedoe.dev for more.", "We hire.");
+    expect(r.calls).toBe(2);
+    expect(r.letter).toBeUndefined();
+  });
+  it("a CV violation still throws", async () => {
+    fake({ tailored: [{ ...good, summary: "Led a team in 2031.", coverLetter: "Visit janedoe.dev." }] });
+    await expect(prepareContent(profile, standing(), [], job, form([], true))).rejects.toBeInstanceOf(TailoringViolation);
+  });
+  it("'Tell us about your profile' is not a link field", async () => {
+    const f = fake({ answers: { t: { answer: "Payments engineer", evidence: "Built payment APIs used by 5 teams" } } });
+    const t = field({ id: "t", label: "Tell us about your profile" });
+    expect((await run(standing(), [t])).content.answers.t).toBe("Payments engineer");
+    expect(f.answerCalls).toBe(1);
   });
 });
