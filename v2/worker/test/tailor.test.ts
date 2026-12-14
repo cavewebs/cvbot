@@ -52,7 +52,16 @@ describe("guardTailoring", () => {
   it("flags an invented employer in a summary or bullet", () => {
     expect(guardTailoring(profile, "Worked at Google on search.")).toEqual(["Google"]);
     expect(guardTailoring(profile, "- Joined Google Cloud as lead")).toEqual(["Google Cloud"]);
-    expect(guardTailoring(profile, "Experience with Acme Corp APIs")).toEqual([]);
+    expect(guardTailoring(profile, "Joined Meta in 2019")).toEqual(["Meta"]);
+    expect(guardTailoring(profile, "At Acme Corp I led")).toEqual([]);
+    const meta = { ...profile, skills: ["metadata"] };
+    expect(guardTailoring(meta, "Worked at Meta")).toEqual(["Meta"]);
+  });
+  it("does not flag honest prose", () => {
+    for (const x of [
+      "Partnered with Product and Design teams", "worked with Engineering leadership", "Collaborated with Data Science on models",
+      "on-call for Production incidents", "Delivered for Fortune 500 clients",
+    ]) expect(guardTailoring(profile, x)).toEqual([]);
   });
   it("flags an invented year", () => {
     expect(guardTailoring(profile, "Led a team in 2031.")).toEqual(["2031"]);
@@ -146,6 +155,11 @@ describe("prepareContent", () => {
     expect(lines[0]).toBe("Hi. Staff Engineer Initech 2015 - 2019 x");
     expect(lines.filter((l) => l.includes(" | ")).every((l) => !l.startsWith("Staff"))).toBe(true);
   });
+  it("keeps paragraph breaks in the cover letter", async () => {
+    fake({ tailored: [{ ...good, coverLetter: "Dear  team,\n\n\n\nI am keen. |\nBest" }] });
+    const r = await prepareContent(profile, standing(), [], job, form([], true));
+    expect(r.content.coverLetter).toBe("Dear team,\n\nI am keen.\nBest");
+  });
   it("rejects section headings inside model text", async () => {
     fake({ tailored: [{ ...good, summary: "Great.\nEDUCATION" }] });
     await expect(run(standing(), [])).rejects.toBeInstanceOf(TailoringViolation);
@@ -176,6 +190,10 @@ describe("evidence rule", () => {
   });
   it("nulls a number the evidence does not contain", async () => {
     fake({ answers: { q: { answer: "7", evidence: EV } } });
+    expect((await run(standing(), [q])).unanswered).toEqual([q]);
+  });
+  it("a number is matched as a whole number, not inside a year", async () => {
+    fake({ answers: { q: { answer: "5", evidence: "Engineer since 2015." } } });
     expect((await run(standing(), [q])).unanswered).toEqual([q]);
   });
   it("nulls evidence not in the profile, too short, or missing", async () => {
@@ -210,6 +228,21 @@ describe("standing answers (R13)", () => {
       const q = sel("q", label);
       expect((await run(standing({ needsSponsorship: false }), [q])).content.answers.q).toBe("Yes");
     }
+  });
+  it("compound and negated sponsorship questions are unanswered", async () => {
+    const f = fake({ answers: { a: "Yes", b: "Yes" } });
+    const a = sel("a", "Are you legally authorized to work in the US without restriction, and will you require sponsorship now or in the future?");
+    const b = sel("b", "Will you be unable to work without sponsorship?");
+    const r = await run(standing({ needsSponsorship: false, workAuthorization: "Yes" }), [a, b]);
+    expect(r.unanswered).toEqual([a, b]);
+    expect(f.answerCalls).toBe(0);
+  });
+  it("citizenship and visa questions never reach the LLM", async () => {
+    const f = fake({ answers: { a: "Yes", b: "Yes" } });
+    const a = sel("a", "Are you a US citizen?");
+    const b = sel("b", "Do you hold a valid visa?");
+    expect((await run(standing(), [a, b])).unanswered).toEqual([a, b]);
+    expect(f.answerCalls).toBe(0);
   });
   it("vague sponsorship wording is unanswered", async () => {
     const f = fake({ answers: { q: "Yes" } });

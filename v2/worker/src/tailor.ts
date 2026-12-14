@@ -19,13 +19,14 @@ export const normaliseQuestion = (label: string): string =>
 // shortcut: deterministic text checks only. Headers, education and certifications are printed from the profile
 // (render), so the guard covers the model-written prose: (a) every 19xx/20xx year must be in the profile (a cover
 // letter may also use the current and next year; job-posting years are NOT allowed, as that text is untrusted),
-// (b) a capitalised name after "at/for/with/joined/@" must start with a word that appears somewhere in the profile, else it is flagged
-// (so "worked at Google" fails; it also flags unfamiliar tool names, which only costs a retry), (c) section
+// (b) a capitalised name after "at", "joined" or "@" must equal or start with a profile employer or institution
+// (word boundaries, case-insensitive), so "worked at Google" fails; "with"/"for"/"to" are not triggers, so a prose
+// employer introduced by them is not caught, (c) section
 // headings in prose are rejected. Invented employers or skills phrased without such a preposition are not caught,
 // and the cover letter gets no name check (it must name the hiring company, which we do not hold). Upgrade to a
 // second verifier call if prose invention shows up.
 const YEAR = /\b(?:19|20)\d{2}\b/g;
-const NAME_AFTER = /\b(?:[Aa]t|[Ff]or|[Ww]ith|[Jj]oined|@)\s+((?:[A-Z][\w&.'-]*)(?:\s+[A-Z][\w&.'-]*)*)/g;
+const NAME_AFTER = /(?:\b(?:[Aa]t|[Jj]oined)\s+|@)((?:[A-Z][\w&.'-]*)(?:\s+[A-Z][\w&.'-]*)*)/g;
 const SECTION_WORD = /\b(?:EXPERIENCE|EDUCATION|CERTIFICATIONS|SKILLS)\b/;
 const strings = (v: unknown): string[] =>
   typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(strings) : [];
@@ -39,9 +40,13 @@ export function guardTailoring(profile: Profile, text: string, letter = false): 
     known.add(String(y)).add(String(y + 1));
   }
   const bad = new Set((text.match(YEAR) ?? []).filter((y) => !known.has(y)));
-  if (!letter) for (const m of text.matchAll(NAME_AFTER)) {
-    const w = m[1].split(/\s+/); // a known leading part passes: "Acme Corp APIs" is fine, "Google Cloud" is not
-    if (!all.includes(norm(w[0]))) bad.add(m[1]);
+  if (!letter) {
+    const orgs = [...profile.experience.map((e) => e.employer), ...profile.education.map((e) => e.institution)].map(norm).filter(Boolean);
+    for (const m of text.matchAll(NAME_AFTER)) {
+      const name = m[1].replace(/[.'-]+$/, "");
+      const n = norm(name); // an employer/institution must equal the name or lead it, on word boundaries
+      if (!orgs.some((o) => n === o || n.startsWith(o + " "))) bad.add(name);
+    }
   }
   return [...bad];
 }
@@ -66,6 +71,10 @@ const TAILOR_SYSTEM =
 
 /** One line, no pipes: model text cannot forge a header or section line. */
 const clean = (x: string) => x.replace(/[|\uFF5C]/g, " ").replace(/\s+/g, " ").trim();
+
+/** Cover letter: same, but paragraph breaks survive. */
+const cleanLetter = (x: string) =>
+  x.replace(/[|\uFF5C]/g, " ").replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 
 /** Prints every header and the education/certification lines from the profile; the model supplies only prose. */
 function render(p: Profile, t: Tailored): string {
@@ -106,8 +115,8 @@ async function tailor(profile: Profile, job: Job, wantLetter: boolean) {
     const retry = violations.length ? `\n\nYour previous attempt contained content not in the profile: ${violations.join(", ")}. Remove it.` : "";
     const t = await structured({ model: "smart", system: TAILOR_SYSTEM, user: base + retry, schema: Tailored });
     const cvText = render(profile, t);
-    const letter = wantLetter && t.coverLetter ? clean(t.coverLetter) : undefined;
-    const prose = [t.summary, ...t.experience.flatMap((e) => e.bullets), t.coverLetter ?? ""];
+    const letter = wantLetter && t.coverLetter ? cleanLetter(t.coverLetter) : undefined;
+    const prose = [t.summary, ...t.experience.flatMap((e) => e.bullets), letter ?? ""];
     violations = [
       ...guardTailoring(profile, cvText),
       ...(letter ? guardTailoring(profile, letter, true) : []),
@@ -132,7 +141,7 @@ const DEMOGRAPHIC: [RegExp, DemoKey][] = [
 // R13: these are answered from standing data exactly or not at all; the LLM never sees them.
 const AUTH = /authori[sz]ed to work|work authori[sz]ation|right to work|legally (?:permitted|entitled) to work|eligible to work|work permit/i;
 const SPONSOR = /sponsor/i;
-const SENSITIVE = /sponsor|authori[sz]ed to work|work authori[sz]ation|right to work|legally|work permit|eligible to work|visa|salary|compensation|notice|start date|available to start|availability|when can you start|how soon|\bstart\b/i;
+const SENSITIVE = /authori[sz]|citizen|visa|sponsor|employ(?:ment)? eligib|right to work|legally|work permit|eligible to work|relocat|salary|compensation|notice|start date|available to start|availability|when can you start|how soon|\bstart\b/i;
 
 /** The option exactly (or case-insensitively) equal to `a`; undefined if the field has options and none match. */
 function fit(f: FormField, a: string | null | undefined): string | undefined {
@@ -146,8 +155,12 @@ const yesNo = (b: boolean | undefined, f: FormField) =>
 function standingAnswer(f: FormField, s: StandingAnswers): string | undefined {
   const l = f.label;
   const bool = (v: boolean | undefined) => yesNo(v, f) ?? (f.options?.length ? undefined : v === undefined ? undefined : v ? "Yes" : "No");
-  // "...without (visa) sponsorship" is the inverse of needing sponsorship
-  if (/without\b[^?]*sponsor/i.test(l)) return s.needsSponsorship === undefined ? undefined : bool(!s.needsSponsorship);
+  // Only a single-clause "work ... without (visa) sponsorship" is the inverse of needing sponsorship;
+  // a separate require/need/unable/cannot/not clause (compound or negated questions) is ambiguous.
+  const mixed = /\b(?:require|need|unable|cannot|not)\b/i.test(l);
+  if (/\b(?:work|employed)\b[^,;?]*\bwithout (?:\w+ ){0,2}sponsor/i.test(l)) {
+    return mixed || s.needsSponsorship === undefined ? undefined : bool(!s.needsSponsorship);
+  }
   if (SPONSOR.test(l)) {
     const direct = /require|need/i.test(l) && !/\b(?:without|not)\b/i.test(l) && !AUTH.test(l);
     return direct ? bool(s.needsSponsorship) : undefined; // any other sponsorship wording is ambiguous
@@ -206,7 +219,7 @@ async function askLlm(profile: Profile, job: Job, fields: FormField[]): Promise<
     const ev = norm(x?.evidence ?? "");
     const ok =
       a && ev.length >= 12 && ev.split(" ").length >= 2 && profileText.includes(ev) &&
-      (a.match(/\d+/g) ?? []).every((n) => ev.includes(n)) && // numbers and years must be quoted too
+      (a.match(/\d+/g) ?? []).every((n) => new RegExp(`(?<!\\d)${n}(?!\\d)`).test(ev)) && // numbers and years must be quoted too
       (!(QUAL_Q.test(f.label) && /^(?:yes|no)\b/i.test(a)) || quals.some((q) => ev.includes(q)));
     if (ok) out.set(f.id, a);
   }
