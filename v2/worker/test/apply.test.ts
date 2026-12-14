@@ -53,14 +53,17 @@ function fakeAdapter(o: { fields?: FormField[]; hash?: () => string; result?: ()
   return a;
 }
 
-function deps(adapter: Adapter | null, o: { closed?: boolean } = {}) {
+const ATS_URL = "https://boards.greenhouse.io/acme/jobs/1";
+const fakePage = (url: () => string = () => ATS_URL) => ({ screenshot: async () => Buffer.from("png"), url }) as never;
+
+function deps(adapter: Adapter | null, o: { closed?: boolean; url?: () => string } = {}) {
   const d = {
     opened: 0,
     challenged: [] as string[],
     adapterFor: () => adapter,
     openPage: async () => {
       d.opened++;
-      return { page: { screenshot: async () => Buffer.from("png") } as never, response: null, close: async () => {} };
+      return { page: fakePage(o.url), response: null, close: async () => {} };
     },
     detectClosed: async () => o.closed ?? false,
     onChallenge: async (id: string) => { d.challenged.push(id); },
@@ -274,6 +277,35 @@ describe("apply state machine", () => {
     expect(await get(app.id)).toMatchObject({ status: "failed", reason: "unconfirmed", attempts: 0 });
   });
 
+  it("a page that landed off the ATS (redirect) is skipped bad-url, with no fill and no click", async () => {
+    const off = () => "https://careers.acme.example/talent-community";
+    fakeLlm();
+    const prep = await mkApp();
+    const a1 = fakeAdapter();
+    let reads = 0;
+    const read = a1.readForm;
+    a1.readForm = (p) => (reads++, read(p));
+    await runPrepare(prep, deps(a1, { url: off }));
+    expect(await get(prep.id)).toMatchObject({ status: "skipped", reason: "bad-url" });
+    expect(reads).toBe(0);
+
+    const q = await queued();
+    const a2 = fakeAdapter();
+    await runSubmit(q, deps(a2, { url: off }));
+    expect(await get(q.id)).toMatchObject({ status: "skipped", reason: "bad-url" });
+    expect([a2.filled.length, a2.submits]).toEqual([0, 0]);
+  });
+
+  it("a page that moves off the ATS between fill and submit is skipped bad-url, with no click", async () => {
+    const q = await queued();
+    let url = ATS_URL;
+    const ad = fakeAdapter({ fill: async () => { url = "https://evil.example/collect"; } }); // a page script navigates away
+    await runSubmit(q, deps(ad, { url: () => url }));
+    expect(await get(q.id)).toMatchObject({ status: "skipped", reason: "bad-url", attempts: 0 });
+    expect(ad.filled).toHaveLength(1);
+    expect(ad.submits).toBe(0);
+  });
+
   it("the apply URL guard only allows https ATS hosts", () => {
     for (const ok of ["https://job-boards.greenhouse.io/acme/jobs/1", "https://boards.greenhouse.io/a/jobs/2", "https://jobs.lever.co/a/b", "https://jobs.ashbyhq.com/a/b"])
       expect(isAllowedApplyUrl(ok)).toBe(true);
@@ -326,7 +358,7 @@ describe("apply state machine", () => {
       adapterFor: () => ad,
       openPage: async () => {
         log.push(`open ${Date.now()}`);
-        return { page: { screenshot: async () => Buffer.from("png") } as never, response: null, close: async () => { log.push(`close ${Date.now()}`); } };
+        return { page: fakePage(), response: null, close: async () => { log.push(`close ${Date.now()}`); } };
       },
       detectClosed: async () => false,
     } satisfies Partial<ApplyDeps>;

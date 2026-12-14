@@ -56,6 +56,11 @@ export async function closeApplyBrowser() {
 /** openPage refused the URL: not https on an ATS host. */
 class BadUrl extends Error {}
 
+/** The page must still be on the ATS: goto follows redirects (e.g. to a company's own careers site) and scripts can navigate. */
+function assertOnAts(page: Page) {
+  if (!isAllowedApplyUrl(page.url())) throw new BadUrl(page.url());
+}
+
 const defaults: ApplyDeps = {
   adapterFor: (kind) => ADAPTERS[kind] ?? null,
   async openPage(url) {
@@ -64,6 +69,7 @@ const defaults: ApplyDeps = {
     try {
       const page = await ctx.newPage();
       const response = await page.goto(url, { waitUntil: "load" });
+      if (!isAllowedApplyUrl(page.url())) throw new BadUrl(page.url()); // redirected off the ATS; ctx closed below
       return { page, response, close: () => ctx.close() };
     } catch (e) {
       await ctx.close();
@@ -137,7 +143,7 @@ export async function runPrepare(app: Application, deps: Partial<ApplyDeps> = {}
     if (!r.profile) return void (await skip("no-profile"));
     if (r.job.closedAt) return void (await skip("closed"));
     const spec = await withSession(d, r.job.url, async (s) =>
-      (await d.detectClosed(s.page, s.response)) ? null : adapter.readForm(s.page),
+      (await d.detectClosed(s.page, s.response)) ? null : (assertOnAts(s.page), adapter.readForm(s.page)),
     );
     if (!spec) return void (await skip("closed"));
 
@@ -224,6 +230,7 @@ export async function runSubmit(app: Application, deps: Partial<ApplyDeps> = {})
     await writeFile(cvPath, await readFile(app.cvPdfKey));
     await withSession(d, r.job.url, async ({ page, response }) => {
       if (await d.detectClosed(page, response)) return void (await out("skipped", { reason: "closed" }));
+      assertOnAts(page);
       const spec = await adapter.readForm(page);
       if (spec.hash !== prepared.hash) {
         // Counted as an attempt: a form that changes on every visit would otherwise re-prepare (LLM calls) forever.
@@ -243,6 +250,7 @@ export async function runSubmit(app: Application, deps: Partial<ApplyDeps> = {})
         });
         return;
       }
+      assertOnAts(page); // a page script may have navigated away after load: nothing is clicked off the ATS
       clicked = true; // from here on the click may have happened: never retry
       const res = await adapter.submit(page);
       switch (res.kind) {
