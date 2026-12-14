@@ -1,0 +1,13 @@
+**/node_modules
+**/.next
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo
+.data
+.env
+.env.*
+!.env.example
+.git
+.impeccable
+web/AGENTS.md
+**/Dockerfile

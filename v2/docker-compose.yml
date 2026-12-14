@@ -8,5 +8,18 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./db/initdb:/docker-entrypoint-initdb.d:ro
+  # `docker compose --profile app up worker` runs the worker image; plain `up` still starts only Postgres.
+  worker:
+    profiles: ["app"]
+    build: { context: ., dockerfile: worker/Dockerfile }
+    depends_on: [postgres]
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/cvbot
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
+      LIVE_VIEW_PORT: "8081"
+    ports:
+      - "127.0.0.1:8081:8081"
+    stop_grace_period: 90s # main.ts waits up to 60 s for in-flight submits
 volumes:
   pgdata:

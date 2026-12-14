@@ -2,6 +2,14 @@
   "name": "cvbot-v2",
   "private": true,
   "type": "module",
-  "scripts": { "test": "vitest run", "typecheck": "tsc -p db --noEmit && tsc -p worker --noEmit && tsc -p web --noEmit" },
-  "devDependencies": { "@types/node": "^22.0.0", "typescript": "^5.6.0", "vitest": "^3.0.0" }
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p db --noEmit && tsc -p worker --noEmit && tsc -p web --noEmit",
+    "db:migrate": "pnpm --filter @cvbot/db db:migrate"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0",
+    "vitest": "^3.0.0"
+  }
 }
