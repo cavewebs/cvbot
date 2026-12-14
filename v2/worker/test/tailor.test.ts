@@ -330,6 +330,29 @@ describe("standing answers (R13)", () => {
     expect(f.lastAnswerPrompt).not.toContain("consent");
     expect(f.lastAnswerPrompt).not.toContain("I agree");
   });
+  it.each([
+    "Data processing agreement",
+    "I consented",
+    "Terms & Conditions",
+    "I accept the data retention policy",
+    "I confirm the information is accurate",
+    "GDPR: may we retain your data?",
+  ])("consent phrasing %j on a select is unanswered, never the LLM", async (label) => {
+    const f = fake({ answers: { q: "Yes" } });
+    const q = field({ id: "q", label, type: "select", options: ["Yes", "No"] });
+    const r = await run(standing(), [q]);
+    expect(r.unanswered).toEqual([q]);
+    expect(r.content.answers).toEqual({});
+    expect(f.answerCalls).toBe(0);
+  });
+  it("a saved answer is never reused for a consent field", async () => {
+    const f = fake({ answers: { q: "Yes" } });
+    const q = field({ id: "q", label: "Do you consent to us retaining your data?", type: "select", options: ["Yes", "No"] });
+    const r = await run(standing(), [q], [{ questionKey: normaliseQuestion(q.label), answer: "Yes" }]);
+    expect(r.unanswered).toEqual([q]);
+    expect(r.content.answers).toEqual({});
+    expect(f.answerCalls).toBe(0);
+  });
   it("a choice field read without options is unanswered, never free text", async () => {
     const f = fake({ answers: { c: "Ireland" } });
     const c = field({ id: "c", label: "Country", type: "select", options: [] });

@@ -143,9 +143,9 @@ const DEMOGRAPHIC: [RegExp, DemoKey][] = [
 // R13: these are answered from standing data exactly or not at all; the LLM never sees them.
 const AUTH = /authori[sz]ed to work|work authori[sz]ation|right to work|legally (?:permitted|entitled) to work|eligible to work|work permit/i;
 const SPONSOR = /sponsor/i;
-const CONSENT = /agree|consent|acknowledg|certif|attest|confirm|privacy|terms/i;
-// R20: any choice field asking for consent/attestation is the user's call; standing or saved answers only, never the LLM.
-const CONSENT_CHOICE = /\b(agree|consent|acknowledg\w*|certif\w*|attest\w*|privacy|terms (?:of|and))\b/i;
+// R19/R20: a choice field asking for consent/attestation is the user's call: standing answers only, never saved
+// answers (keyed by question text, so they'd carry consent from one employer to the next) and never the LLM.
+const CONSENT = /\b(agree\w*|consent\w*|accept\w*|acknowledg\w*|certif\w*|attest\w*|confirm\w*|declar\w*|privacy|gdpr|retain|retention|data protection|terms\b)/i;
 const CHOICE = new Set<FormField["type"]>(["select", "multiselect", "radio", "checkbox"]);
 const SENSITIVE = /authori[sz]|citizen|visa|sponsor|employ(?:ment)? eligib|right to work|legally|work permit|eligible to work|relocat|salary|compensation|notice|start date|available to start|availability|when can you start|how soon|\bstart\b/i;
 
@@ -248,13 +248,15 @@ export async function prepareContent(
     // Consent/attestation checkboxes (R19): the user ticks these, never us or the LLM.
     // A choice field read without options (combobox loaded on demand or portalled) can't take a free-text answer.
     const noOptions = CHOICE.has(f.type) && f.type !== "checkbox" && !f.options?.length;
-    if (noOptions || f.type === "file" || (f.type === "checkbox" && ((f.options?.length ?? 0) <= 1 || CONSENT.test([f.label, ...(f.options ?? [])].join(" "))))) {
+    const consent = CHOICE.has(f.type) && CONSENT.test([f.label, ...(f.options ?? [])].join(" "));
+    if (noOptions || f.type === "file" || (f.type === "checkbox" && ((f.options?.length ?? 0) <= 1 || consent))) {
       if (f.required) unanswered.push(f);
       continue;
     }
     const demo = demographicAnswer(f, standing);
-    const a = demo ? demo.answer : standingAnswer(f, standing) ?? fit(f, savedMap.get(normaliseQuestion(f.label)));
-    const consent = CHOICE.has(f.type) && CONSENT_CHOICE.test([f.label, ...(f.options ?? [])].join(" "));
+    const a = demo
+      ? demo.answer
+      : standingAnswer(f, standing) ?? (consent ? undefined : fit(f, savedMap.get(normaliseQuestion(f.label))));
     const neverLlm = demo || consent || f.type === "date" || SENSITIVE.test(f.label);
     if (a) answers[f.id] = a;
     else if (neverLlm) f.required && unanswered.push(f);
