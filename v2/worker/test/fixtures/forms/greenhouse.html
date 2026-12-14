@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<!-- Hand-built (R6): job-boards.greenhouse.io renders selects client-side (react-select), so a saved copy is not
+     usable offline. Ids, classes, labels and the required asterisk follow the live markup of
+     job-boards.greenhouse.io/gitlab/jobs/8962191002 and the Stripe board's question API (2026-12-14);
+     field names follow Greenhouse's job_application[...] form posts. -->
+<html lang="en">
+<head><meta charset="utf-8"><title>Job Application for Backend Engineer at Stripe</title></head>
+<body>
+<main class="main">
+  <div class="job__title"><h1 class="section-header">Backend Engineer</h1><p>Dublin</p></div>
+  <div class="application--container">
+    <div class="application--header"><h2 class="section-header">Apply for this job</h2>
+      <p class="body body__secondary">* indicates a required field</p></div>
+    <form method="post" action="/confirm" id="application-form" class="application--form" enctype="multipart/form-data">
+      <div class="application--questions">
+        <div class="field-wrapper"><label id="first_name-label" for="first_name" class="label label">First Name<span aria-hidden="true">*</span></label>
+          <input id="first_name" name="job_application[first_name]" class="input input__single-line" aria-required="true" type="text" maxlength="255" autocomplete="given-name" value=""></div>
+        <div class="field-wrapper"><label id="last_name-label" for="last_name" class="label label">Last Name<span aria-hidden="true">*</span></label>
+          <input id="last_name" name="job_application[last_name]" class="input input__single-line" aria-required="true" type="text" maxlength="255" autocomplete="family-name" value=""></div>
+        <div class="field-wrapper"><label id="email-label" for="email" class="label label">Email<span aria-hidden="true">*</span></label>
+          <input id="email" name="job_application[email]" class="input input__single-line" aria-required="true" type="text" maxlength="255" autocomplete="email" value=""></div>
+        <div class="field-wrapper"><label id="phone-label" for="phone" class="label label">Phone<span aria-hidden="true">*</span></label>
+          <input id="phone" name="job_application[phone]" class="input input__single-line" aria-required="true" type="tel" maxlength="255"></div>
+
+        <div class="field-wrapper"><div role="group" aria-labelledby="upload-label-resume" aria-required="true" class="file-upload">
+          <div id="upload-label-resume" class="label upload-label">Resume/CV<span class="required">*</span></div>
+          <label class="visually-hidden" for="resume">Attach</label>
+          <input id="resume" name="job_application[resume]" type="file" accept=".pdf,.doc,.docx,.txt,.rtf">
+          <p class="file-upload__filetypes">Accepted file types: pdf, doc, docx, txt, rtf</p></div></div>
+        <div class="field-wrapper"><label id="cover_letter_text-label" for="cover_letter_text" class="label label">Cover Letter</label>
+          <textarea id="cover_letter_text" name="job_application[cover_letter_text]" class="input input__multi-line" rows="5"></textarea></div>
+
+        <div class="field-wrapper"><label id="question_70262900-label" for="question_70262900" class="label select__label">Please select the country where you currently reside.<span aria-hidden="true">*</span></label>
+          <select id="question_70262900" name="job_application[answers_attributes][0][answer_selected_options_attributes][0][question_option_id]" aria-required="true">
+            <option value="">Select...</option><option value="1">Ireland</option><option value="2">United Kingdom</option><option value="3">United States</option></select></div>
+        <div class="field-wrapper"><label id="question_70262903-label" for="question_70262903" class="label select__label">Will you require Stripe to sponsor you for a work permit now or in the future?<span aria-hidden="true">*</span></label>
+          <select id="question_70262903" name="job_application[answers_attributes][1][boolean_value]" aria-required="true">
+            <option value="">Select...</option><option value="1">Yes</option><option value="0">No</option></select></div>
+        <div class="field-wrapper"><label id="question_70262906-label" for="question_70262906" class="label label">Who is your current or previous employer?<span aria-hidden="true">*</span></label>
+          <input id="question_70262906" name="job_application[answers_attributes][2][text_value]" class="input input__single-line" aria-required="true" type="text" maxlength="255" value=""></div>
+        <div class="field-wrapper"><label id="question_70262910-label" for="question_70262910" class="label label">Why do you want to work at Stripe?<span aria-hidden="true">*</span></label>
+          <textarea id="question_70262910" name="job_application[answers_attributes][3][text_value]" class="input input__multi-line" aria-required="true" rows="5"></textarea></div>
+        <div class="field-wrapper"><label id="question_70262911-label" for="question_70262911" class="label label">LinkedIn Profile</label>
+          <input id="question_70262911" name="job_application[answers_attributes][4][text_value]" class="input input__single-line" type="text" maxlength="255" value=""></div>
+      </div>
+
+      <div class="demographic-section">
+        <h3 class="section-header">Voluntary Self-Identification</h3>
+        <p class="body">Completion of this section is voluntary and will not affect your application.</p>
+        <div class="field-wrapper"><label id="gender-label" for="gender" class="label select__label">Gender</label>
+          <select id="gender" name="job_application[gender]"><option value="">Select...</option><option value="1">Male</option><option value="2">Female</option><option value="3">Decline To Self Identify</option></select></div>
+        <fieldset id="demographic_question_4019" class="field-wrapper">
+          <legend class="label">Are you a protected veteran?</legend>
+          <label><input type="radio" name="job_application[demographic_answers][][answer_options][][answer_option_id]" value="11"> I am a protected veteran</label>
+          <label><input type="radio" name="job_application[demographic_answers][][answer_options][][answer_option_id]" value="12"> I am not a protected veteran</label>
+          <label><input type="radio" name="job_application[demographic_answers][][answer_options][][answer_option_id]" value="13"> I don't wish to answer</label>
+        </fieldset>
+      </div>
+
+      <div class="application--submit"><button type="submit" class="btn btn--pill">Submit application</button></div>
+      <div class="application--turnstile"></div>
+    </form>
+  </div>
+</main>
+</body>
+</html>
