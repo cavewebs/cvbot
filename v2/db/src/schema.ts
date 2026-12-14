@@ -211,3 +211,6 @@ export const savedAnswers = pgTable(
   },
   (t) => [unique().on(t.userId, t.questionKey)],
 );
+
+export type ApplicationStatus = (typeof applicationStatus.enumValues)[number];
+export type Application = typeof applications.$inferSelect;
