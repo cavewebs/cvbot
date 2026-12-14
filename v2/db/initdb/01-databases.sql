@@ -1,0 +1,2 @@
+CREATE DATABASE cvbot;
+CREATE DATABASE cvbot_test;
