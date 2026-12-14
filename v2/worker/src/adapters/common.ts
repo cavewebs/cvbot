@@ -79,21 +79,20 @@ async function openListbox(box: Locator): Promise<Locator> {
 
 /**
  * Reads native controls, ARIA comboboxes and Yes/No button pairs in `scope` (a form). Radios/checkboxes in a
- * fieldset[id], or sharing a name, are one field. `questionLabel` is a selector for a question's label element, looked
- * up in the nearest ancestor that has one, when the control has no label of its own (Lever's custom questions).
+ * fieldset[id] (or, with `keyByName`, sharing a name) are one field. Options (Lever):
+ * - `keyByName`: an element without an id is keyed `name:<name>` instead of skipped.
+ * - `question`: [container, label] selectors; a control without a label of its own takes the text of `label` inside
+ *   its nearest `container` (Lever's custom questions).
  */
-export async function readFields(scope: Locator, { questionLabel = "" }: { questionLabel?: string } = {}): Promise<FormField[]> {
-  const raw = await scope.evaluate((form, sel) => {
+export async function readFields(
+  scope: Locator,
+  { keyByName = false, question = ["", ""] }: { keyByName?: boolean; question?: [string, string] } = {},
+): Promise<FormField[]> {
+  const raw = await scope.evaluate((form, [byName, qBox, qSel]) => {
     type Raw = { id: string; label: string; type: string; options?: string[]; required: boolean };
     const text = (el: Element | null | undefined) => el?.textContent ?? "";
     const byIds = (ids: string | null) => (ids ?? "").split(/\s+/).map((i) => text(document.getElementById(i))).join(" ");
-    const question = (el: Element) => {
-      if (sel) for (let a = el.parentElement; a && a !== form; a = a.parentElement) {
-        const l = a.querySelector(sel);
-        if (l) return text(l);
-      }
-      return "";
-    };
+    const question = (el: Element) => (qBox && qSel ? text(el.closest(qBox)?.querySelector(qSel)) : "");
     const labelOf = (el: Element): string => {
       if (el.getAttribute("aria-labelledby")) return byIds(el.getAttribute("aria-labelledby"));
       const group = el.closest("[role=group][aria-labelledby]");
@@ -122,18 +121,19 @@ export async function readFields(scope: Locator, { questionLabel = "" }: { quest
         const id = box.id || lab?.getAttribute("for");
         if (!id) continue;
         const label = lab ? text(lab) : labelOf(box);
-        const required = req(box, label) || /required/i.test(lab?.className ?? ""); // Ashby: a class, star drawn by CSS
+        // Ashby marks required with a class (the star is CSS): a class token, so "notRequired" doesn't count.
+        const required = req(box, label) || /(?:^|[\s_-])required(?:$|[\s_-])/i.test(lab?.className ?? "");
         out.push({ id, label, type: "radio", options: ["Yes", "No"], required });
         continue;
       }
       const t = el.tagName === "INPUT" ? input.type : el.tagName.toLowerCase();
       if (["hidden", "submit", "button", "reset", "image"].includes(t)) continue;
       // File inputs are often visually hidden behind an "Attach" button; anything else hidden is not a field.
-      if (t !== "file" && !el.checkVisibility({ visibilityProperty: true })) continue;
+      if (t !== "file" && (!el.checkVisibility({ visibilityProperty: true }) || el.closest("[aria-hidden=true]"))) continue;
       const named = (n: string) => form.querySelectorAll(`input[type=checkbox][name="${CSS.escape(n)}"]`).length > 1;
-      if ((t === "radio" || t === "checkbox") && (el.closest("fieldset[id]") || t === "radio" || (!el.id && input.name && named(input.name)))) {
+      if ((t === "radio" || t === "checkbox") && (el.closest("fieldset[id]") || t === "radio" || (byName && !el.id && input.name && named(input.name)))) {
         const fs = el.closest("fieldset[id]");
-        const id = fs?.id || (input.name && `name:${input.name}`);
+        const id = fs?.id || (byName && input.name ? `name:${input.name}` : input.name);
         if (!id) continue;
         let g = groups.get(id);
         if (!g) {
@@ -146,7 +146,7 @@ export async function readFields(scope: Locator, { questionLabel = "" }: { quest
         g.required ||= input.required;
         continue;
       }
-      const id = el.id || (input.name && `name:${input.name}`);
+      const id = el.id || (byName && input.name && `name:${input.name}`);
       if (!id) continue;
       const label = labelOf(el);
       const combo = el.getAttribute("role") === "combobox";
@@ -162,7 +162,7 @@ export async function readFields(scope: Locator, { questionLabel = "" }: { quest
       out.push({ id, label, type, ...(options && { options }), required: req(el, label) });
     }
     return out;
-  }, questionLabel);
+  }, [keyByName, ...question] as const);
   const fields: FormField[] = [];
   for (const f of raw) {
     let options = f.options;

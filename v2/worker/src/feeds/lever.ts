@@ -15,7 +15,7 @@ export function parseLever(data: any): NormalizedJob[] {
         j.additionalPlain ?? j.additional,
       ].filter(Boolean).join("\n\n"),
     ),
-    applyUrl: j.hostedUrl,
+    applyUrl: j.applyUrl ?? `${j.hostedUrl}/apply`, // the form, not the posting page (which has no file input)
   }));
 }
 

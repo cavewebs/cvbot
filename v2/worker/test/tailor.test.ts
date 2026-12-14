@@ -377,3 +377,39 @@ describe("standing answers (R13)", () => {
     expect(f.lastAnswerPrompt).not.toContain("j@x.io");
   });
 });
+
+describe("link fields (R23)", () => {
+  const withLinks: Profile = { ...profile, links: [{ label: "LinkedIn", url: "https://www.linkedin.com/in/janedoe" }] };
+  const runP = (p: Profile, fields: FormField[]) => prepareContent(p, standing(), [], job, form(fields));
+  it("a made-up LinkedIn URL from the LLM is never used; the profile link is", async () => {
+    const f = fake({ answers: { li: { answer: "https://linkedin.com/in/fake", evidence: "Built payment APIs used by 5 teams" } } });
+    const li = field({ id: "li", label: "LinkedIn Profile" });
+    expect((await runP(profile, [li])).unanswered).toEqual([li]);
+    const r = await runP(withLinks, [li]);
+    expect(r.content.answers.li).toBe("https://www.linkedin.com/in/janedoe");
+    expect(f.answerCalls).toBe(0);
+  });
+  it("no matching link: optional stays blank, required is unanswered; a bare URL field names no kind", async () => {
+    const f = fake();
+    const gh = field({ id: "gh", label: "GitHub URL", required: false });
+    const web = field({ id: "web", label: "Website", required: true });
+    const url = field({ id: "url", label: "Other URL", required: false });
+    const r = await runP(withLinks, [gh, web, url]);
+    expect(r.content.answers).toEqual({});
+    expect(r.unanswered).toEqual([web]);
+    expect(f.answerCalls).toBe(0);
+  });
+  it("a choice field mentioning LinkedIn is not a link field", async () => {
+    fake({ answers: { src: { answer: "LinkedIn", evidence: "Built payment APIs used by 5 teams" } } });
+    const src = field({ id: "src", label: "Where did you hear about us? (LinkedIn, job board...)", type: "select", options: ["LinkedIn", "Other"] });
+    expect((await run(standing(), [src])).content.answers.src).toBe("LinkedIn");
+  });
+  it("backstop: an LLM answer with a URL not in the profile is dropped", async () => {
+    fake({ answers: { q: { answer: "See acme.dev/payments for details", evidence: "Built payment APIs used by 5 teams" } } });
+    const q = field({ id: "q", label: "Describe a project" });
+    expect((await run(standing(), [q])).unanswered).toEqual([q]);
+    const p: Profile = { ...profile, summary: "Engineer since 2015. Demo at acme.dev/payments." };
+    fake({ answers: { q: { answer: "See acme.dev/payments.", evidence: "Built payment APIs used by 5 teams" } } });
+    expect((await prepareContent(p, standing(), [], job, form([q]))).content.answers.q).toBe("See acme.dev/payments.");
+  });
+});

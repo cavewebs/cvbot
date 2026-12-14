@@ -345,6 +345,19 @@ describe("greenhouse adapter", () => {
     expect(ids).toContain("resume");
   });
 
+  it("readFields keys no field by name and skips aria-hidden inputs (Greenhouse)", async () => {
+    await page.goto(`${origin}/greenhouse`);
+    await page.evaluate(() => {
+      const form = document.querySelector("form")!;
+      form.append(Object.assign(document.createElement("input"), { name: "react-select-ghost", required: true }));
+      const hid = Object.assign(document.createElement("input"), { id: "aria_ghost", required: true });
+      hid.setAttribute("aria-hidden", "true");
+      form.append(hid);
+    });
+    const ids = (await greenhouse.readForm(page)).fields.map((f) => f.id);
+    expect(ids.filter((i) => i.includes("ghost"))).toEqual([]);
+  });
+
   it("formHash ignores order and labels but not type or required", () => {
     const a = { id: "a", label: "A", type: "text" as const, required: true };
     const b = { id: "b", label: "B", type: "select" as const, required: false, options: ["x"] };

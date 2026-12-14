@@ -60,3 +60,18 @@ it("lever description includes list sections", async () => {
 it("decodes common entities and survives bad numeric ones", () => {
   expect(stripHtml("&ldquo;a&rdquo; &hellip; caf&eacute; &copy; &trade; &#99999999; &#xD800;")).toBe("“a” … café © ™ &#99999999; &#xD800;");
 });
+
+describe("apply URLs point at the form, not the posting page", () => {
+  it("lever: applyUrl, else hostedUrl/apply", async () => {
+    const [j] = await fetchFeed("lever", "acme", feedFetch("lever"));
+    expect(j.applyUrl).toBe("https://jobs.lever.co/palantir/6ed76ce8-4156-4b60-b120-403538bd66cd/apply");
+    const f = (async () => new Response(JSON.stringify([{ id: "x", text: "Dev", hostedUrl: "https://jobs.lever.co/a/x" }]))) as unknown as typeof fetch;
+    expect((await fetchFeed("lever", "a", f))[0].applyUrl).toBe("https://jobs.lever.co/a/x/apply");
+  });
+  it("ashby: applyUrl, else jobUrl/application", async () => {
+    const [j] = await fetchFeed("ashby", "acme", feedFetch("ashby"));
+    expect(j.applyUrl).toMatch(/^https:\/\/jobs\.ashbyhq\.com\/Ashby\/[\w-]+\/application$/);
+    const f = (async () => new Response(JSON.stringify({ jobs: [{ id: "x", title: "Dev", jobUrl: "https://jobs.ashbyhq.com/a/x" }] }))) as unknown as typeof fetch;
+    expect((await fetchFeed("ashby", "a", f))[0].applyUrl).toBe("https://jobs.ashbyhq.com/a/x/application");
+  });
+});

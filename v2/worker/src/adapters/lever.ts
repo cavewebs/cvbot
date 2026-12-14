@@ -13,13 +13,16 @@ const CONTACT: Record<string, (p: Profile) => string | undefined> = {
 };
 const RESUME = new Set(["resume-upload-input", "name:resume"]);
 const COVER_TEXT = new Set(["additional-information", "name:comments"]); // "Additional information": the cover letter
-const AUTO = new Set([...Object.keys(CONTACT), ...RESUME, ...COVER_TEXT]);
+// R24: "Current company" is the profile's role with no end date, else blank; never the LLM or answers.
+const ORG = "name:org";
+const currentEmployer = (p: Profile) => p.experience.find((e) => !e.end?.trim())?.employer;
+const AUTO = new Set([...Object.keys(CONTACT), ...RESUME, ...COVER_TEXT, ORG]);
 
 export const lever: Adapter = {
   kind: "lever",
 
   async readForm(page) {
-    const fields = await readFields(form(page), { questionLabel: ".application-label" });
+    const fields = await readFields(form(page), { keyByName: true, question: [".application-question", ".application-label"] });
     return { fields, hasCoverLetter: fields.some((f) => COVER_TEXT.has(f.id)), hash: formHash(fields) };
   },
 
@@ -30,6 +33,7 @@ export const lever: Adapter = {
       // Only the CV is ever uploaded; any other file field stays unfilled (MissingAnswer if required).
       if (f.type === "file") return RESUME.has(f.id) ? cvPath : undefined;
       if (COVER_TEXT.has(f.id)) return content.coverLetter;
+      if (f.id === ORG) return currentEmployer(profile);
       if (Object.hasOwn(CONTACT, f.id)) return CONTACT[f.id](profile) || content.answers[f.id]; // profile first, answers if absent
       return content.answers[f.id];
     };

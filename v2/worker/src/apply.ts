@@ -59,6 +59,12 @@ function assertOnAts(page: Page) {
   if (!isAllowedApplyUrl(page.url())) throw new BadUrl(page.url());
 }
 
+/** Ashby renders its form after load, and detectClosed reads a page without a file input as closed: give it time. */
+export async function waitForForm(page: Page, response: Response | null, timeout = 15_000) {
+  if (response?.status() === 404) return;
+  await page.locator("input[type=file]").first().waitFor({ state: "attached", timeout }).catch(() => {});
+}
+
 const defaults: ApplyDeps = {
   adapterFor,
   async openPage(url) {
@@ -68,8 +74,7 @@ const defaults: ApplyDeps = {
       const page = await ctx.newPage();
       const response = await page.goto(url, { waitUntil: "load" });
       if (!isAllowedApplyUrl(page.url())) throw new BadUrl(page.url()); // redirected off the ATS; ctx closed below
-      // Ashby renders its form after load; detectClosed reads a page with no file input as closed.
-      await page.locator("input[type=file]").first().waitFor({ state: "attached", timeout: 15_000 }).catch(() => {});
+      await waitForForm(page, response);
       return { page, response, close: () => ctx.close() };
     } catch (e) {
       await ctx.close();

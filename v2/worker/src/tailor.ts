@@ -151,6 +151,20 @@ const CHOICE = new Set<FormField["type"]>(["select", "multiselect", "radio", "ch
 export const isConsentField = (f: FormField): boolean => CHOICE.has(f.type) && CONSENT.test([f.label, ...(f.options ?? [])].join(" "));
 const SENSITIVE = /authori[sz]|citizen|visa|sponsor|employ(?:ment)? eligib|right to work|legally|work permit|eligible to work|relocat|salary|compensation|notice|start date|available to start|availability|when can you start|how soon|\bstart\b/i;
 
+// R23: link fields are answered only from profile.links, matched by kind; never the LLM (it could invent a URL).
+const LINK = /linked\s?in|git\s?hub|portfolio|website|web site|personal site|homepage|\burls?\b|\blinks?\b/i;
+const LINK_KINDS = [/linked\s?in/i, /git\s?hub/i, /portfolio/i, /website|web site|personal site|homepage|blog/i];
+const isLinkField = (f: FormField) => (f.type === "text" || f.type === "textarea") && LINK.test(f.label);
+/** The profile link of the kind the label asks for; a bare "URL"/"link" names no kind, so it gets none. */
+const profileLink = (f: FormField, links: Profile["links"]): string | undefined => {
+  const kind = LINK_KINDS.find((re) => re.test(f.label));
+  return kind && links.find((l) => kind.test(`${l.label} ${l.url}`))?.url;
+};
+// Backstop: a URL-like token in an LLM answer must be copied from the profile.
+const URLISH = /\bhttps?:\/\/\S+|\bwww\.\S+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\/\S*/gi;
+const urlsFromProfile = (a: string, profileText: string) =>
+  (a.match(URLISH) ?? []).every((u) => profileText.includes(u.replace(/[.,;:!?)\]]+$/, "").toLowerCase()));
+
 /** The option exactly (or case-insensitively) equal to `a`; undefined if the field has options and none match. */
 function fit(f: FormField, a: string | null | undefined): string | undefined {
   if (a == null || !a.trim()) return undefined;
@@ -229,7 +243,7 @@ async function askLlm(profile: Profile, job: Job, fields: FormField[]): Promise<
       a && ev.length >= 12 && ev.split(" ").length >= 2 && profileText.includes(ev) &&
       (a.match(/\d+/g) ?? []).every((n) => new RegExp(`(?<!\\d)${n}(?!\\d)`).test(ev)) && // numbers and years must be quoted too
       (!(QUAL_Q.test(f.label) && /^(?:yes|no)\b/i.test(a)) || quals.some((q) => ev.includes(q)));
-    if (ok) out.set(f.id, a);
+    if (ok && urlsFromProfile(a, profileText)) out.set(f.id, a);
   }
   return out;
 }
@@ -253,6 +267,12 @@ export async function prepareContent(
     const consent = isConsentField(f);
     if (noOptions || f.type === "file" || (f.type === "checkbox" && ((f.options?.length ?? 0) <= 1 || consent))) {
       if (f.required) unanswered.push(f);
+      continue;
+    }
+    if (isLinkField(f)) {
+      const link = profileLink(f, profile.links);
+      if (link) answers[f.id] = link;
+      else if (f.required) unanswered.push(f);
       continue;
     }
     const demo = demographicAnswer(f, standing);

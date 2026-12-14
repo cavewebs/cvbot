@@ -17,13 +17,18 @@ const AUTH = "name:cards[1c719ca9-5069-4afe-9e82-39ca420e0edb][field0]";
 const UNI = "name:cards[3da58b41-acf5-40a1-945e-c7f047ef8050][field0]";
 const WHY = "name:cards[ce72d538-c9ad-41f3-8e9a-618d40c82e3a][field0]";
 
-const profile = Profile.parse({ contact: { name: "Ada King Lovelace", email: "ada@example.com", phone: "+353 1 555 0100" } });
+const profile = Profile.parse({
+  contact: { name: "Ada King Lovelace", email: "ada@example.com", phone: "+353 1 555 0100" },
+  experience: [
+    { employer: "Analytical Engines Ltd", title: "Engineer", start: "2020" }, // no end: current role
+    { employer: "Difference Co", title: "Intern", start: "2018", end: "2019" },
+  ],
+});
 const content: AppContent = {
   cvText: "cv",
   coverLetter: "Dear Palantir,\nI would like to apply.",
   answers: {
     "location-input": "Dublin, Ireland",
-    "name:org": "Analytical Engines Ltd",
     [LANG]: "English (ENG)",
     [AUTH]: "Yes",
     [UNI]: "Trinity College Dublin",
@@ -86,7 +91,7 @@ describe("lever adapter", () => {
   it("autoFilledIds lists the contact, CV and cover-letter ids present", async () => {
     await h.page.goto(`${h.origin}/lever`);
     const spec = await lever.readForm(h.page);
-    expect(lever.autoFilledIds(spec)).toEqual(["resume-upload-input", "name:name", "name:email", "name:phone", "additional-information"]);
+    expect(lever.autoFilledIds(spec)).toEqual(["resume-upload-input", "name:name", "name:email", "name:phone", "name:org", "additional-information"]);
   });
 
   it("fill sets every field and attaches the resume", async () => {
@@ -95,7 +100,7 @@ describe("lever adapter", () => {
     expect(await val("[name=email]")).toBe("ada@example.com");
     expect(await val("[name=phone]")).toBe("+353 1 555 0100");
     expect(await val("#location-input")).toBe("Dublin, Ireland");
-    expect(await val("[name=org]")).toBe("Analytical Engines Ltd");
+    expect(await val("[name=org]")).toBe("Analytical Engines Ltd"); // the role with no end date
     expect(await val("[name='urls[LinkedIn]']")).toBe(""); // optional, unanswered: left alone
     expect(await h.page.locator(`[name="${LANG.slice(5)}"][value="English (ENG)"]`).isChecked()).toBe(true);
     expect(await h.page.locator(`[name="${LANG.slice(5)}"]:checked`).count()).toBe(1);
@@ -209,5 +214,13 @@ describe("lever adapter", () => {
     expect(adapterFor("lever")).toBe(lever);
     expect(adapterFor("ashby")?.kind).toBe("ashby");
     expect(adapterFor("greenhouse")?.kind).toBe("greenhouse");
+  });
+
+  it("current company (R24) is the profile's open role, never an answer; blank without one", async () => {
+    await h.page.goto(`${h.origin}/lever`);
+    const spec = await lever.readForm(h.page);
+    const past = Profile.parse({ ...profile, experience: [{ employer: "Difference Co", title: "Intern", start: "2018", end: "2019" }] });
+    await lever.fill(h.page, spec, { ...content, answers: { ...content.answers, "name:org": "Invented Corp" } }, past, h.cvPath);
+    expect(await val("[name=org]")).toBe("");
   });
 });

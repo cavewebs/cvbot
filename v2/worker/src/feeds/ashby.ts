@@ -11,7 +11,7 @@ export function parseAshby(data: any): NormalizedJob[] {
       location: j.location ?? "",
       remote: j.isRemote === true || isRemote(j.location, j.title),
       description: stripHtml(j.descriptionHtml ?? j.descriptionPlain ?? ""),
-      applyUrl: j.jobUrl,
+      applyUrl: j.applyUrl ?? `${j.jobUrl}/application`, // the form, not the posting page
     }));
 }
 

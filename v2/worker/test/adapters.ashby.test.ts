@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { Profile, type AppContent } from "@cvbot/db/src/types.ts";
 import { ashby } from "../src/adapters/ashby.ts";
-import { detectChallenge, fillField, formHash, MissingAnswer } from "../src/adapters/common.ts";
+import { detectChallenge, detectClosed, fillField, formHash, MissingAnswer } from "../src/adapters/common.ts";
 import { isConsentField } from "../src/tailor.ts";
+import { waitForForm } from "../src/apply.ts";
 import { formFixture, goLive, useFormServer, watchSubmit } from "./forms.ts";
 
-const h = useFormServer("ashby", { "/ashby": formFixture("ashby"), "POST /ashby/submit": "{}", "POST /reject": "{}" });
+const late = `<html><body><div id=app></div><script>
+  setTimeout(() => { document.getElementById("app").innerHTML = '<input type="file" id="_systemfield_resume">'; }, 500);
+</script></body></html>`;
+const h = useFormServer("ashby", { "/ashby": formFixture("ashby"), "/late": late, "POST /ashby/submit": "{}", "POST /reject": "{}" });
 
 const LINKEDIN = "9b1f6c2e-0d4a-4c51-8f3e-2a7d5b6c1e90";
 const AUTH = "3f1c8a4d-7b2e-4e6a-9c0d-5e8f1a2b3c4d";
@@ -136,6 +140,29 @@ describe("ashby adapter", () => {
     const noEmail = { ...profile, contact: { ...profile.contact, email: "" } };
     await ashby.fill(h.page, spec, { ...content, answers: { ...content.answers, _systemfield_email: "a@b.test" } }, noEmail, h.cvPath);
     expect(await val("#_systemfield_email")).toBe("a@b.test");
+  });
+
+  it("the profile wins over answers for contact fields", async () => {
+    await h.page.goto(`${h.origin}/ashby`);
+    const spec = await ashby.readForm(h.page);
+    await ashby.fill(h.page, spec, { ...content, answers: { ...content.answers, _systemfield_email: "x@evil.test" } }, profile, h.cvPath);
+    expect(await val("#_systemfield_email")).toBe("ada@example.com");
+  });
+
+  it("a label class like notRequired does not make a Yes/No field required", async () => {
+    await h.page.goto(`${h.origin}/ashby`);
+    await h.page.evaluate((id) => document.querySelector(`label[for="${id}"]`)!.classList.add("_notRequired_x"), BEFORE);
+    expect((await ashby.readForm(h.page)).fields.find((f) => f.id === BEFORE)!.required).toBe(false);
+  });
+
+  it("waitForForm lets a client-rendered form appear before detectClosed; a 404 doesn't wait", async () => {
+    const res = await h.page.goto(`${h.origin}/late`);
+    await waitForForm(h.page, res, 5_000);
+    expect(await detectClosed(h.page, res)).toBe(false);
+    const nope = await h.page.goto(`${h.origin}/nope`);
+    const t = Date.now();
+    await waitForForm(h.page, nope, 5_000);
+    expect(Date.now() - t).toBeLessThan(1_000);
   });
 
   it("dry-run never clicks submit", async () => {
