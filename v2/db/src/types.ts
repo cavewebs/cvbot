@@ -76,5 +76,9 @@ export const AppContent = z.object({
   cvText: z.string(),
   coverLetter: z.string().optional(),
   answers: z.record(z.string(), z.string()),
+  /** Set while needs_input: the required fields the user must answer. */
+  unanswered: z.array(z.object({ id: z.string(), label: z.string() })).optional(),
+  /** The user's answers for this application, by field id; they outlive re-preparation (consent isn't reused across employers). */
+  userAnswers: z.record(z.string(), z.string()).optional(),
 });
 export type AppContent = z.infer<typeof AppContent>;

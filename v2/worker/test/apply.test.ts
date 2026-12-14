@@ -1,0 +1,280 @@
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { setTimeout as realSleep } from "node:timers/promises"; // not replaced by fake timers
+import { eq } from "drizzle-orm";
+import { applications, companies, db, jobs, preferences, profiles, savedAnswers, users, type Application } from "@cvbot/db";
+import type { FormField, Profile } from "@cvbot/db/src/types.ts";
+import { answerInput, runPrepare, runSubmit, type ApplyDeps } from "../src/apply.ts";
+import type { Adapter, SubmitResult } from "../src/adapters/types.ts";
+import { MissingAnswer } from "../src/adapters/common.ts";
+import { setLlm, type Llm } from "../src/llm.ts";
+import { closeBrowser, storeFile } from "../src/render.ts";
+
+afterEach(() => { setLlm(null); vi.useRealTimers(); });
+afterAll(closeBrowser);
+
+const profile: Profile = {
+  contact: { name: "Jane Doe", email: "j@x.io" },
+  summary: "Engineer since 2015.",
+  experience: [{ employer: "Acme Corp", title: "Engineer", start: "2015", end: "2023", bullets: ["Built APIs"] }],
+  education: [],
+  skills: [],
+  links: [],
+  certifications: [],
+};
+const FIELDS: FormField[] = [
+  { id: "first_name", label: "First Name", type: "text", required: true },
+  { id: "resume", label: "Resume", type: "file", required: true },
+  { id: "q1", label: "Favourite colour?", type: "text", required: true },
+];
+
+/** Fake LLM: tailoring returns a valid CV; every form question goes unanswered. Records prompts. */
+function fakeLlm() {
+  const prompts: string[] = [];
+  setLlm((async (o: { user: unknown }) => {
+    prompts.push(String(o.user));
+    if (String(o.user).includes("<form_question")) return { answers: [] };
+    return { summary: "Engineer since 2015.", experience: [{ index: 0, bullets: ["Built APIs"] }], educationOrder: [] };
+  }) as unknown as Llm);
+  return prompts;
+}
+
+type Fake = Adapter & { filled: { answers: Record<string, string>; cvPath: string }[]; submits: number };
+function fakeAdapter(o: { fields?: FormField[]; hash?: () => string; result?: () => SubmitResult; fill?: () => Promise<void> } = {}): Fake {
+  const a: Fake = {
+    kind: "greenhouse",
+    filled: [],
+    submits: 0,
+    readForm: async () => ({ fields: structuredClone(o.fields ?? FIELDS), hasCoverLetter: false, hash: o.hash?.() ?? "h1" }),
+    autoFilledIds: (spec) => spec.fields.filter((f) => ["first_name", "resume"].includes(f.id)).map((f) => f.id),
+    fill: async (_p, _s, content, _pr, cvPath) => { a.filled.push({ answers: content.answers, cvPath }); await o.fill?.(); },
+    submit: async () => { a.submits++; return o.result?.() ?? { kind: "confirmed" }; },
+  };
+  return a;
+}
+
+function deps(adapter: Adapter | null, o: { closed?: boolean } = {}) {
+  const d = {
+    opened: 0,
+    challenged: [] as string[],
+    adapterFor: () => adapter,
+    openPage: async () => {
+      d.opened++;
+      return { page: { screenshot: async () => Buffer.from("png") } as never, response: null, close: async () => {} };
+    },
+    detectClosed: async () => o.closed ?? false,
+    onChallenge: async (id: string) => { d.challenged.push(id); },
+    sleep: async () => {},
+  };
+  return d satisfies Partial<ApplyDeps>;
+}
+
+let seq = 0;
+async function mkApp(o: { mode?: "auto" | "review"; host?: string; status?: Application["status"]; patch?: Partial<Application> } = {}) {
+  const n = ++seq;
+  const [u] = await db().insert(users).values({ email: `u${n}@x.io` }).returning();
+  await db().insert(preferences).values({ userId: u.id, mode: o.mode ?? "auto" });
+  await db().insert(profiles).values({ userId: u.id, data: profile, standingAnswers: { other: {} } });
+  const [co] = await db().insert(companies).values({ name: "Acme", atsKind: "greenhouse", boardSlug: `a${n}` }).returning();
+  const host = o.host ?? `h${n}.example.test`;
+  const [j] = await db().insert(jobs).values({ companyId: co.id, externalId: `e${n}`, title: "Engineer", url: `https://${host}/jobs/${n}` }).returning();
+  const [app] = await db().insert(applications).values({ userId: u.id, jobId: j.id, status: o.status ?? "preparing", ...o.patch }).returning();
+  return app;
+}
+const get = async (id: string) => (await db().select().from(applications).where(eq(applications.id, id)))[0];
+const saveColour = (userId: string) => db().insert(savedAnswers).values({ userId, questionKey: "favourite colour", answer: "Blue" });
+
+describe("apply state machine", () => {
+  it("auto mode goes preparing to queued to submitted", async () => {
+    const prompts = fakeLlm();
+    const app = await mkApp();
+    await saveColour(app.userId);
+    const ad = fakeAdapter();
+    await runPrepare(app, deps(ad));
+    const prepared = await get(app.id);
+    expect(prepared).toMatchObject({ status: "queued", cvPdfKey: `cv/${app.id}.pdf`, claimedAt: null });
+    expect(prepared.preparedAt).toBeInstanceOf(Date);
+    expect(prepared.formSpec?.hash).toBe("h1");
+    expect(prepared.content?.answers).toEqual({ q1: "Blue" });
+    expect(prompts.join()).not.toContain("First Name"); // auto-filled fields never reach the LLM (R17)
+
+    await runSubmit(prepared, deps(ad));
+    const done = await get(app.id);
+    expect(done).toMatchObject({ status: "submitted", screenshotKey: `screens/${app.id}.png` });
+    expect(done.submittedAt).toBeInstanceOf(Date);
+    expect(ad.filled[0].answers).toEqual({ q1: "Blue" });
+    expect(ad.filled[0].cvPath).toMatch(/\.pdf$/);
+  });
+
+  it("review mode stops at ready_for_review", async () => {
+    fakeLlm();
+    const app = await mkApp({ mode: "review" });
+    await saveColour(app.userId);
+    await runPrepare(app, deps(fakeAdapter()));
+    expect((await get(app.id)).status).toBe("ready_for_review");
+  });
+
+  it("missing answer goes to needs_input and answering re-prepares", async () => {
+    fakeLlm();
+    const app = await mkApp();
+    const ad = fakeAdapter();
+    const before = Date.now();
+    await runPrepare(app, deps(ad));
+    const waiting = await get(app.id);
+    expect(waiting.status).toBe("needs_input");
+    expect(waiting.content?.unanswered).toEqual([{ id: "q1", label: "Favourite colour?" }]);
+    const exp = waiting.inputExpiresAt!.getTime() - before;
+    expect(exp).toBeGreaterThanOrEqual(3 * 86400_000 - 1000);
+    expect(exp).toBeLessThan(3 * 86400_000 + 60_000);
+
+    await expect(answerInput(app.id, { first_name: "x" })).rejects.toThrow(/not asked/);
+    await answerInput(app.id, { q1: "Blue" });
+    expect((await get(app.id)).status).toBe("preparing");
+    const [saved] = await db().select().from(savedAnswers).where(eq(savedAnswers.userId, app.userId));
+    expect(saved).toMatchObject({ questionKey: "favourite colour", answer: "Blue" });
+
+    await runPrepare(await get(app.id), deps(ad));
+    const ready = await get(app.id);
+    expect(ready.status).toBe("queued");
+    expect(ready.content?.answers.q1).toBe("Blue");
+  });
+
+  it("an unanswered upload field is skipped with needs-upload", async () => {
+    fakeLlm();
+    const app = await mkApp();
+    await saveColour(app.userId);
+    const fields = [...FIELDS, { id: "portfolio", label: "Portfolio", type: "file", required: true } as FormField];
+    await runPrepare(app, deps(fakeAdapter({ fields })));
+    expect(await get(app.id)).toMatchObject({ status: "skipped", reason: "needs-upload" });
+  });
+
+  async function queued(o: Parameters<typeof mkApp>[0] = {}) {
+    fakeLlm();
+    const app = await mkApp(o);
+    await saveColour(app.userId);
+    await runPrepare(app, deps(fakeAdapter()));
+    const q = await get(app.id);
+    expect(q.status).toBe("queued");
+    return q;
+  }
+
+  it("changed form returns to preparing", async () => {
+    const app = await queued();
+    const ad = fakeAdapter({ hash: () => "h2" });
+    await runSubmit(app, deps(ad));
+    expect((await get(app.id)).status).toBe("preparing");
+    expect(ad.submits).toBe(0);
+  });
+
+  it("challenge sets needs_tap with token and 24h expiry", async () => {
+    const app = await queued();
+    const d = deps(fakeAdapter({ result: () => ({ kind: "challenge" }) }));
+    const before = Date.now();
+    await runSubmit(app, d);
+    const r = await get(app.id);
+    expect(r.status).toBe("needs_tap");
+    expect(r.tapToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const exp = r.tapExpiresAt!.getTime() - before;
+    expect(exp).toBeGreaterThanOrEqual(86400_000 - 1000);
+    expect(exp).toBeLessThan(86400_000 + 60_000);
+    expect(d.challenged).toEqual([app.id]);
+  });
+
+  it("error retries twice then skipped", async () => {
+    const app = await queued();
+    const d = deps(fakeAdapter({ result: () => ({ kind: "error", message: "boom" }) }));
+    for (const attempts of [1, 2]) {
+      await runSubmit(await get(app.id), d);
+      expect(await get(app.id)).toMatchObject({ status: "queued", attempts });
+    }
+    await runSubmit(await get(app.id), d);
+    expect(await get(app.id)).toMatchObject({ status: "skipped", attempts: 3, reason: "error: boom" });
+  });
+
+  it("a crash inside a step does not leave the row running", async () => {
+    const app = await queued();
+    await runSubmit(app, deps(fakeAdapter({ fill: async () => { throw new Error("page crashed"); } })));
+    expect(await get(app.id)).toMatchObject({ status: "queued", attempts: 1 });
+  });
+
+  it("unconfirmed is failed and never retried", async () => {
+    const app = await queued();
+    await runSubmit(app, deps(fakeAdapter({ result: () => ({ kind: "unconfirmed" }) })));
+    expect(await get(app.id)).toMatchObject({ status: "failed", reason: "unconfirmed", attempts: 0 });
+  });
+
+  it("a missing answer at fill time goes to needs_input", async () => {
+    const app = await queued();
+    await runSubmit(app, deps(fakeAdapter({ fill: async () => { throw new MissingAnswer(["first_name"]); } })));
+    const r = await get(app.id);
+    expect(r.status).toBe("needs_input");
+    expect(r.content?.unanswered).toEqual([{ id: "first_name", label: "First Name" }]);
+    await answerInput(app.id, { first_name: "Janet" });
+    await runPrepare(await get(app.id), deps(fakeAdapter()));
+    expect((await get(app.id)).content?.answers.first_name).toBe("Janet"); // the user's answer outlives re-preparation
+  });
+
+  it("closed posting is skipped", async () => {
+    const app = await queued();
+    const ad = fakeAdapter();
+    await runSubmit(app, deps(ad, { closed: true }));
+    expect(await get(app.id)).toMatchObject({ status: "skipped", reason: "closed" });
+    expect(ad.submits).toBe(0);
+  });
+
+  it("stale preparation is redone", async () => {
+    const app = await queued();
+    await db().update(profiles).set({ updatedAt: new Date(Date.now() + 60_000) }).where(eq(profiles.userId, app.userId));
+    const d = deps(fakeAdapter());
+    await runSubmit(app, d);
+    expect((await get(app.id)).status).toBe("preparing");
+    expect(d.opened).toBe(0);
+  });
+
+  it("dry-run never ends submitted", async () => {
+    const app = await queued();
+    await runSubmit(app, deps(fakeAdapter({ result: () => ({ kind: "dry_run" }) })));
+    const r = await get(app.id);
+    expect(r).toMatchObject({ status: "skipped", reason: "dry-run", screenshotKey: `screens/${app.id}.png`, submittedAt: null });
+  });
+
+  it("unsupported ATS is skipped", async () => {
+    const app = await mkApp();
+    await runPrepare(app, deps(null));
+    expect(await get(app.id)).toMatchObject({ status: "skipped", reason: "unsupported-ats" });
+  });
+
+  it("same host is not run concurrently", async () => {
+    await storeFile("cv/host-test.pdf", Buffer.from("%PDF"), "application/pdf");
+    const patch = { formSpec: { fields: FIELDS, hasCoverLetter: false, hash: "h1" }, content: { cvText: "cv", answers: {} }, cvPdfKey: "cv/host-test.pdf", preparedAt: new Date(Date.now() + 60_000) };
+    const a = await mkApp({ host: "same.example.test", status: "queued", patch });
+    const b = await mkApp({ host: "same.example.test", status: "queued", patch });
+    const c = await mkApp({ host: "same.example.test", status: "queued", patch });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] }); // real I/O for the db
+    const log: string[] = [];
+    // The first session outlasts the gap, so only the lock keeps the second out; the second is instant, so only the gap delays the third.
+    let fills = 0;
+    const ad = fakeAdapter({ fill: () => (fills++ ? Promise.resolve() : new Promise((r) => setTimeout(r, 30_000))) });
+    const d = {
+      adapterFor: () => ad,
+      openPage: async () => {
+        log.push(`open ${Date.now()}`);
+        return { page: { screenshot: async () => Buffer.from("png") } as never, response: null, close: async () => { log.push(`close ${Date.now()}`); } };
+      },
+      detectClosed: async () => false,
+    } satisfies Partial<ApplyDeps>;
+    const t0 = Date.now();
+    let done = false;
+    const all = Promise.all([runSubmit(a, d), runSubmit(b, d), runSubmit(c, d)]).finally(() => { done = true; });
+    // Let real db I/O settle, then jump to the next fake timer, so fake time only moves while the code waits on a timer.
+    while (!done) {
+      await realSleep(25);
+      await vi.advanceTimersToNextTimerAsync();
+    }
+    await all;
+    const ev = log.map((l) => { const [k, t] = l.split(" "); return [k, Number(t) - t0] as const; });
+    expect(ev.map(([k]) => k)).toEqual(["open", "close", "open", "close", "open", "close"]); // never two sessions at once
+    expect(ev[2][1] - ev[0][1]).toBeGreaterThanOrEqual(20_000); // 20 s between session starts
+    expect(ev[4][1] - ev[2][1]).toBeGreaterThanOrEqual(20_000);
+    for (const x of [a, b, c]) expect((await get(x.id)).status).toBe("submitted");
+  });
+});

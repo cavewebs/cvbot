@@ -1,0 +1,98 @@
+import { fileURLToPath } from "node:url";
+import { claimNext, closeDb, companies, db, expireStale, profiles } from "@cvbot/db";
+import { closeApplyBrowser, runPrepare, runSubmit, type ApplyDeps } from "./apply.ts";
+import { ingestCompany } from "./ingest.ts";
+import { scoreNewMatches } from "./match.ts";
+import { planAuto } from "./planner.ts";
+import { closeBrowser } from "./render.ts";
+
+const CONCURRENCY = 2;
+const MIN = 60_000;
+
+let timers: NodeJS.Timeout[] = [];
+const inFlight = new Set<Promise<void>>();
+let stopping = false;
+let claiming = false;
+
+/** Claims up to CONCURRENCY applications and runs each in the background. */
+async function dispatch(deps: Partial<ApplyDeps>) {
+  if (claiming) return;
+  claiming = true;
+  try {
+    while (!stopping && inFlight.size < CONCURRENCY) {
+      const app = await claimNext(["preparing", "queued"]);
+      if (!app) break;
+      const p: Promise<void> = (app.status === "preparing" ? runPrepare(app, deps) : runSubmit(app, deps))
+        .catch((e) => console.error(`apply ${app.id} failed`, e))
+        .finally(() => inFlight.delete(p));
+      inFlight.add(p);
+    }
+  } finally {
+    claiming = false;
+  }
+}
+
+async function ingestAll() {
+  for (const { id } of await db().select({ id: companies.id }).from(companies)) {
+    await ingestCompany(id).catch((e) => console.error(`ingest ${id} failed`, e));
+  }
+}
+
+async function matchAndPlan() {
+  for (const { userId } of await db().select({ userId: profiles.userId }).from(profiles)) {
+    await scoreNewMatches(userId).catch((e) => console.error(`scoring ${userId} failed`, e));
+  }
+  await planAuto();
+  await expireStale();
+}
+
+/** Runs `fn` now and every `ms`; each job logs its own errors and never overlaps itself. */
+function every(name: string, ms: number, fn: () => Promise<void>) {
+  let running = false;
+  const run = async () => {
+    if (running || stopping) return;
+    running = true;
+    try {
+      await fn();
+    } catch (e) {
+      console.error(`${name} failed`, e);
+    } finally {
+      running = false;
+    }
+  };
+  void run();
+  timers.push(setInterval(run, ms));
+}
+
+export function start(deps: Partial<ApplyDeps> = {}): void {
+  stopping = false;
+  every("dispatch", 5_000, () => dispatch(deps));
+  every("ingest", 6 * 60 * MIN, ingestAll);
+  every("match", 15 * MIN, matchAndPlan);
+  // Task 14: daily digest at 08:00 UTC
+}
+
+/** Stops claiming, waits up to 60 s for in-flight applications, then closes both browsers. */
+export async function stop(): Promise<void> {
+  stopping = true;
+  for (const t of timers) clearInterval(t);
+  timers = [];
+  let timeout: NodeJS.Timeout | undefined;
+  await Promise.race([
+    Promise.allSettled([...inFlight]),
+    new Promise((r) => (timeout = setTimeout(r, 60_000))),
+  ]);
+  clearTimeout(timeout);
+  await closeBrowser();
+  await closeApplyBrowser();
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  start();
+  process.once("SIGTERM", () => {
+    void stop().finally(async () => {
+      await closeDb();
+      process.exit(0);
+    });
+  });
+}
