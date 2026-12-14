@@ -319,6 +319,26 @@ describe("standing answers (R13)", () => {
     expect(f.lastAnswerPrompt).not.toContain("terms");
     expect(r.content.answers).toEqual({ multi: "Python" });
   });
+  it("consent choice fields (select, radio) are unanswered, never the LLM (R20)", async () => {
+    const f = fake({ answers: { sel: "Yes", rad: "I agree", goals: "Grow" } });
+    const sel = field({ id: "sel", label: "Do you consent to Acme retaining your data?", type: "select", options: ["Yes", "No"] });
+    const rad = field({ id: "rad", label: "Data processing", type: "radio", options: ["I agree", "I do not agree"] });
+    const goals = field({ id: "goals", label: "Describe your long-term goals", type: "select", options: ["Grow", "Lead"] });
+    const r = await run(standing(), [sel, rad, goals]);
+    expect(r.unanswered).toEqual([sel, rad]);
+    expect(r.content.answers).toEqual({ goals: "Grow" });
+    expect(f.lastAnswerPrompt).not.toContain("consent");
+    expect(f.lastAnswerPrompt).not.toContain("I agree");
+  });
+  it("a choice field read without options is unanswered, never free text", async () => {
+    const f = fake({ answers: { c: "Ireland" } });
+    const c = field({ id: "c", label: "Country", type: "select", options: [] });
+    const g = field({ id: "g", label: "Gender", type: "select", options: [] });
+    const r = await run(standing({ demographics: { gender: "Female" } }), [c, g]);
+    expect(r.unanswered).toEqual([c, g]);
+    expect(r.content.answers).toEqual({});
+    expect(f.answerCalls).toBe(0);
+  });
   it("file fields never reach the LLM; required ones are unanswered", async () => {
     const f = fake({ answers: { doc: "/etc/passwd" } });
     const doc = field({ id: "doc", label: "Portfolio", type: "file" });

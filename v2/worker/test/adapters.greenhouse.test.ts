@@ -16,6 +16,7 @@ const pages: Record<string, [number, string]> = {
   "/confirm": [200, html("greenhouse-confirm")],
   "/closed": [200, "<html><body><h1>Sorry, but this job is no longer open.</h1></body></html>"],
   "/elsewhere": [200, "<html><body><p>Something happened.</p></body></html>"],
+  "/again": [200, html("greenhouse")], // e.g. a server-side validation error re-renders the form
 };
 
 let server: Server;
@@ -256,6 +257,16 @@ describe("greenhouse adapter", () => {
     expect(await greenhouse.submit(page, { timeoutMs: 1_000 })).toEqual({ kind: "unconfirmed" });
     expect((await counts()).clicks).toBe(1);
     expect(posts).toEqual([]);
+  }, 20_000);
+
+  it("the form returned at a new URL is not confirmed, even with confirmation text in the description", async () => {
+    goLive();
+    await filled();
+    await page.evaluate(() => document.querySelector("form")!.setAttribute("action", "/again"));
+    expect(await greenhouse.submit(page, { timeoutMs: 5_000 })).toEqual({ kind: "unconfirmed" });
+    expect(posts).toEqual(["/again"]);
+    expect(page.url()).toBe(`${origin}/again`);
+    expect(await page.getByText("your application has been received").isVisible()).toBe(true);
   }, 20_000);
 
   it("a post-click page with neither marker is unconfirmed", async () => {

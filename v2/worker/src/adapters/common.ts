@@ -187,8 +187,8 @@ export async function fillField(scope: Locator, f: FormField, value: string, all
 
 /**
  * Dry-run: returns without clicking. Live: refuses on a visible challenge (`error` is only for failures before the
- * click). After the click: `challenge`, `confirmed` (confirmation text AND the form gone or the URL changed, so text
- * already on the page can't confirm), otherwise `unconfirmed` — it may have gone through, so never retry it.
+ * click). After the click: `challenge`, `confirmed` (confirmation text AND the form gone, so text already on the
+ * page can't confirm), otherwise `unconfirmed` — it may have gone through, so never retry it.
  */
 export async function submitForm(
   page: Page,
@@ -215,8 +215,8 @@ export async function submitForm(
     ].map((p) => p.catch(() => {})),
   );
   await page.waitForLoadState("domcontentloaded").catch(() => {});
-  const done = async () =>
-    (page.url() !== before || !(await visible(form))) && (await visible(page.getByText(confirmed).first()));
+  // A URL change alone proves nothing (a validation error can re-render the form elsewhere): the form must be gone.
+  const done = async () => !(await visible(form)) && (await visible(page.getByText(confirmed).first()));
   if (await detectChallenge(page)) return { kind: "challenge" };
   if (await done()) return { kind: "confirmed" };
   // Give a late challenge a moment to show before settling on unconfirmed.
