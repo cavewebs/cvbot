@@ -19,3 +19,4 @@ export async function closeDb(): Promise<void> {
   await sqlClient?.end();
   sqlClient = instance = undefined;
 }
+export * from "./schema.ts";

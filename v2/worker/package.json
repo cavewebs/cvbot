@@ -1,0 +1,9 @@
+{
+  "name": "@cvbot/worker",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@cvbot/db": "workspace:*",
+    "drizzle-orm": "^0.44.0"
+  }
+}

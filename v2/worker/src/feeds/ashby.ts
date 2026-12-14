@@ -1,0 +1,17 @@
+import { stripHtml } from "./html.ts";
+import { isRemote, type NormalizedJob } from "./types.ts";
+
+export function parseAshby(data: any): NormalizedJob[] {
+  return (data.jobs ?? [])
+    .filter((j: any) => j.isListed !== false)
+    .map((j: any) => ({
+      externalId: j.id,
+      title: j.title,
+      location: j.location ?? "",
+      remote: j.isRemote === true || isRemote(j.location, j.title),
+      description: stripHtml(j.descriptionHtml ?? j.descriptionPlain ?? ""),
+      applyUrl: j.jobUrl,
+    }));
+}
+
+export const ashbyUrl = (slug: string) => `https://api.ashbyhq.com/posting-api/job-board/${slug}`;

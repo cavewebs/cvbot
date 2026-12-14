@@ -1,0 +1,302 @@
+[
+ {
+  "name": "Ashby",
+  "kind": "ashby",
+  "slug": "ashby"
+ },
+ {
+  "name": "Benchling",
+  "kind": "ashby",
+  "slug": "benchling"
+ },
+ {
+  "name": "Clearco",
+  "kind": "ashby",
+  "slug": "clearco"
+ },
+ {
+  "name": "Notion",
+  "kind": "ashby",
+  "slug": "notion"
+ },
+ {
+  "name": "OpenAI",
+  "kind": "ashby",
+  "slug": "openai"
+ },
+ {
+  "name": "Oyster",
+  "kind": "ashby",
+  "slug": "oyster"
+ },
+ {
+  "name": "Ramp",
+  "kind": "ashby",
+  "slug": "ramp"
+ },
+ {
+  "name": "Sesame",
+  "kind": "ashby",
+  "slug": "sesame"
+ },
+ {
+  "name": "Vanta",
+  "kind": "ashby",
+  "slug": "vanta"
+ },
+ {
+  "name": "Watershed",
+  "kind": "ashby",
+  "slug": "watershed"
+ },
+ {
+  "name": "2U",
+  "kind": "greenhouse",
+  "slug": "2u"
+ },
+ {
+  "name": "Affirm",
+  "kind": "greenhouse",
+  "slug": "affirm"
+ },
+ {
+  "name": "Airbnb",
+  "kind": "greenhouse",
+  "slug": "airbnb"
+ },
+ {
+  "name": "Anthropic",
+  "kind": "greenhouse",
+  "slug": "anthropic"
+ },
+ {
+  "name": "Asana",
+  "kind": "greenhouse",
+  "slug": "asana"
+ },
+ {
+  "name": "Brex",
+  "kind": "greenhouse",
+  "slug": "brex"
+ },
+ {
+  "name": "Carta",
+  "kind": "greenhouse",
+  "slug": "carta"
+ },
+ {
+  "name": "Chime",
+  "kind": "greenhouse",
+  "slug": "chime"
+ },
+ {
+  "name": "Cloudflare",
+  "kind": "greenhouse",
+  "slug": "cloudflare"
+ },
+ {
+  "name": "Coinbase",
+  "kind": "greenhouse",
+  "slug": "coinbase"
+ },
+ {
+  "name": "Coursera",
+  "kind": "greenhouse",
+  "slug": "coursera"
+ },
+ {
+  "name": "Datadog",
+  "kind": "greenhouse",
+  "slug": "datadog"
+ },
+ {
+  "name": "Discord",
+  "kind": "greenhouse",
+  "slug": "discord"
+ },
+ {
+  "name": "Duolingo",
+  "kind": "greenhouse",
+  "slug": "duolingo"
+ },
+ {
+  "name": "Figma",
+  "kind": "greenhouse",
+  "slug": "figma"
+ },
+ {
+  "name": "Fivetran",
+  "kind": "greenhouse",
+  "slug": "fivetran"
+ },
+ {
+  "name": "Flatiron Health",
+  "kind": "greenhouse",
+  "slug": "flatironhealth"
+ },
+ {
+  "name": "Flexport",
+  "kind": "greenhouse",
+  "slug": "flexport"
+ },
+ {
+  "name": "GitLab",
+  "kind": "greenhouse",
+  "slug": "gitlab"
+ },
+ {
+  "name": "Gusto",
+  "kind": "greenhouse",
+  "slug": "gusto"
+ },
+ {
+  "name": "Instacart",
+  "kind": "greenhouse",
+  "slug": "instacart"
+ },
+ {
+  "name": "Khan Academy",
+  "kind": "greenhouse",
+  "slug": "khanacademy"
+ },
+ {
+  "name": "Lyft",
+  "kind": "greenhouse",
+  "slug": "lyft"
+ },
+ {
+  "name": "Mercury",
+  "kind": "greenhouse",
+  "slug": "mercury"
+ },
+ {
+  "name": "MongoDB",
+  "kind": "greenhouse",
+  "slug": "mongodb"
+ },
+ {
+  "name": "Mozilla",
+  "kind": "greenhouse",
+  "slug": "mozilla"
+ },
+ {
+  "name": "Okta",
+  "kind": "greenhouse",
+  "slug": "okta"
+ },
+ {
+  "name": "Oscar Health",
+  "kind": "greenhouse",
+  "slug": "oscar"
+ },
+ {
+  "name": "Peloton",
+  "kind": "greenhouse",
+  "slug": "peloton"
+ },
+ {
+  "name": "Pinterest",
+  "kind": "greenhouse",
+  "slug": "pinterest"
+ },
+ {
+  "name": "Reddit",
+  "kind": "greenhouse",
+  "slug": "reddit"
+ },
+ {
+  "name": "Robinhood",
+  "kind": "greenhouse",
+  "slug": "robinhood"
+ },
+ {
+  "name": "Samsara",
+  "kind": "greenhouse",
+  "slug": "samsara"
+ },
+ {
+  "name": "SoFi",
+  "kind": "greenhouse",
+  "slug": "sofi"
+ },
+ {
+  "name": "Squarespace",
+  "kind": "greenhouse",
+  "slug": "squarespace"
+ },
+ {
+  "name": "Stripe",
+  "kind": "greenhouse",
+  "slug": "stripe"
+ },
+ {
+  "name": "The Trade Desk",
+  "kind": "greenhouse",
+  "slug": "thetradedesk"
+ },
+ {
+  "name": "Twilio",
+  "kind": "greenhouse",
+  "slug": "twilio"
+ },
+ {
+  "name": "Upwork",
+  "kind": "greenhouse",
+  "slug": "upwork"
+ },
+ {
+  "name": "Wikimedia Foundation",
+  "kind": "greenhouse",
+  "slug": "wikimedia"
+ },
+ {
+  "name": "Zocdoc",
+  "kind": "greenhouse",
+  "slug": "zocdoc"
+ },
+ {
+  "name": "Binance",
+  "kind": "lever",
+  "slug": "binance"
+ },
+ {
+  "name": "CRED",
+  "kind": "lever",
+  "slug": "cred"
+ },
+ {
+  "name": "Gopuff",
+  "kind": "lever",
+  "slug": "gopuff"
+ },
+ {
+  "name": "Lever Demo",
+  "kind": "lever",
+  "slug": "leverdemo"
+ },
+ {
+  "name": "Match Group",
+  "kind": "lever",
+  "slug": "matchgroup"
+ },
+ {
+  "name": "Outreach",
+  "kind": "lever",
+  "slug": "outreach"
+ },
+ {
+  "name": "Palantir",
+  "kind": "lever",
+  "slug": "palantir"
+ },
+ {
+  "name": "Rover",
+  "kind": "lever",
+  "slug": "rover"
+ },
+ {
+  "name": "Zoox",
+  "kind": "lever",
+  "slug": "zoox"
+ }
+]

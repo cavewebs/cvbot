@@ -1,0 +1,74 @@
+import { readFileSync } from "node:fs";
+import { and, eq, isNull, notInArray, sql } from "drizzle-orm";
+import { db, companies, jobs } from "@cvbot/db";
+import { fetchFeed, parseJobUrl, type NormalizedJob } from "./feeds/index.ts";
+import type { FetchFn } from "./feeds/types.ts";
+
+const jobValues = (companyId: string, j: NormalizedJob) => ({
+  companyId,
+  externalId: j.externalId,
+  title: j.title,
+  location: j.location,
+  remote: j.remote,
+  description: j.description,
+  url: j.applyUrl,
+});
+
+async function upsertJob(companyId: string, j: NormalizedJob) {
+  const v = jobValues(companyId, j);
+  const [row] = await db()
+    .insert(jobs)
+    .values(v)
+    .onConflictDoUpdate({ target: [jobs.companyId, jobs.externalId], set: { ...v, closedAt: null, updatedAt: new Date() } })
+    .returning({ id: jobs.id, inserted: sql<boolean>`(xmax = 0)` });
+  return row;
+}
+
+export async function ingestCompany(companyId: string, fetchFn: FetchFn = fetch): Promise<{ added: number; closed: number }> {
+  const [co] = await db().select().from(companies).where(eq(companies.id, companyId));
+  if (!co) throw new Error(`unknown company ${companyId}`);
+  const feed = await fetchFeed(co.atsKind, co.boardSlug, fetchFn);
+  let added = 0;
+  for (const j of feed) if ((await upsertJob(companyId, j)).inserted) added++;
+  const open = and(eq(jobs.companyId, companyId), isNull(jobs.closedAt));
+  const closedRows = await db()
+    .update(jobs)
+    .set({ closedAt: new Date() })
+    .where(feed.length ? and(open, notInArray(jobs.externalId, feed.map((j) => j.externalId))) : open)
+    .returning({ id: jobs.id });
+  await db().update(companies).set({ lastFetchedAt: new Date() }).where(eq(companies.id, companyId));
+  return { added, closed: closedRows.length };
+}
+
+export async function addJobFromUrl(
+  url: string,
+  fetchFn: FetchFn = fetch,
+): Promise<{ jobId: string } | { error: "unsupported" | "not_found" }> {
+  const p = parseJobUrl(url);
+  if (!p) return { error: "unsupported" };
+  let feed: NormalizedJob[];
+  try {
+    feed = await fetchFeed(p.kind, p.slug, fetchFn);
+  } catch {
+    return { error: "not_found" };
+  }
+  const job = feed.find((j) => j.externalId === p.externalId);
+  if (!job) return { error: "not_found" };
+  const [co] = await db()
+    .insert(companies)
+    .values({ name: p.slug, atsKind: p.kind, boardSlug: p.slug })
+    .onConflictDoUpdate({ target: [companies.atsKind, companies.boardSlug], set: { boardSlug: p.slug } })
+    .returning({ id: companies.id });
+  return { jobId: (await upsertJob(co.id, job)).id };
+}
+
+/** Idempotent: existing (kind, slug) rows are left alone. */
+export async function seedCompanies(): Promise<void> {
+  const list: { name: string; kind: "greenhouse" | "lever" | "ashby"; slug: string }[] = JSON.parse(
+    readFileSync(`${import.meta.dirname}/../seed/companies.json`, "utf8"),
+  );
+  await db()
+    .insert(companies)
+    .values(list.map((c) => ({ name: c.name, atsKind: c.kind, boardSlug: c.slug })))
+    .onConflictDoNothing();
+}

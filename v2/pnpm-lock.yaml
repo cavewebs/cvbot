@@ -34,6 +34,15 @@ importers:
         specifier: ^0.31.11
         version: 0.31.11
 
+  worker:
+    dependencies:
+      '@cvbot/db':
+        specifier: workspace:*
+        version: link:../db
+      drizzle-orm:
+        specifier: ^0.44.0
+        version: 0.44.7(postgres@3.4.11)
+
 packages:
 
   '@drizzle-team/brocli@0.10.2':
