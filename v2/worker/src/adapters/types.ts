@@ -21,4 +21,6 @@ export interface Adapter {
   submit(page: Page, opts?: SubmitOptions): Promise<SubmitResult>;
   /** Ids in `spec` the adapter fills itself (contact, CV, cover letter): not for tailoring to answer. */
   autoFilledIds(spec: FormSpec): string[];
+  /** The cover-letter text field in `spec`, if the adapter fills one. */
+  coverLetterId?(spec: FormSpec): string | undefined;
 }

@@ -171,6 +171,9 @@ export async function runPrepare(app: Application, deps: Partial<ApplyDeps> = {}
       if (a && f.type !== "file" && (!f.options?.length || f.options.includes(a))) content.answers[f.id] = a;
     }
     const left = unanswered.filter((f) => !content.answers[f.id]);
+    // A required letter field with no letter (tailoring dropped it) and no user text: ask now, not after a submit-time load.
+    const letter = spec.fields.find((f) => f.id === adapter.coverLetterId?.(spec));
+    if (letter?.required && !content.coverLetter && !content.answers[letter.id]) left.push(letter);
     const stored: AppContent = { ...content, ...(Object.keys(userAnswers).length && { userAnswers }) };
     const preparedAt = new Date(d.now());
 

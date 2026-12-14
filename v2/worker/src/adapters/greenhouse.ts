@@ -19,6 +19,7 @@ export const greenhouse: Adapter = {
   },
 
   autoFilledIds: (spec) => spec.fields.filter((f) => AUTO.has(f.id)).map((f) => f.id),
+  coverLetterId: (spec) => spec.fields.find((f) => f.id === COVER_TEXT)?.id,
 
   async fill(page, spec, content, profile, cvPath) {
     const [first, ...rest] = profile.contact.name.trim().split(/\s+/);
@@ -31,7 +32,7 @@ export const greenhouse: Adapter = {
     const value = (f: FormField): string | undefined => {
       // Only the CV is ever uploaded; any other file field stays unfilled (MissingAnswer if required).
       if (f.type === "file") return f.id === RESUME ? cvPath : undefined;
-      if (f.id === COVER_TEXT) return content.coverLetter;
+      if (f.id === COVER_TEXT) return content.answers[f.id] ?? content.coverLetter; // the user's own letter wins
       if (CONTACT.includes(f.id)) return contact[f.id] || content.answers[f.id]; // profile first, answers if absent
       return content.answers[f.id];
     };

@@ -27,12 +27,13 @@ export const lever: Adapter = {
   },
 
   autoFilledIds: (spec) => spec.fields.filter((f) => AUTO.has(f.id)).map((f) => f.id),
+  coverLetterId: (spec) => spec.fields.find((f) => COVER_TEXT.has(f.id))?.id,
 
   async fill(page, spec, content, profile, cvPath) {
     const value = (f: FormField): string | undefined => {
       // Only the CV is ever uploaded; any other file field stays unfilled (MissingAnswer if required).
       if (f.type === "file") return RESUME.has(f.id) ? cvPath : undefined;
-      if (COVER_TEXT.has(f.id)) return content.coverLetter;
+      if (COVER_TEXT.has(f.id)) return content.answers[f.id] ?? content.coverLetter; // the user's own letter wins
       if (f.id === ORG) return currentEmployer(profile);
       if (Object.hasOwn(CONTACT, f.id)) return CONTACT[f.id](profile) || content.answers[f.id]; // profile first, answers if absent
       return content.answers[f.id];

@@ -170,6 +170,20 @@ describe("greenhouse adapter", () => {
     expect(await page.locator("#cover_letter").evaluate((e: HTMLInputElement) => e.files?.length)).toBe(0);
   });
 
+  it("a required letter field takes the user's own text when tailoring made no letter", async () => {
+    await page.goto(`${origin}/greenhouse`);
+    const spec = await greenhouse.readForm(page);
+    const req = { ...spec, fields: spec.fields.map((f) => (f.id === "cover_letter_text" ? { ...f, required: true } : f)) };
+    expect(greenhouse.coverLetterId?.(req)).toBe("cover_letter_text");
+    const noLetter = { ...content, coverLetter: undefined };
+    const err = await greenhouse.fill(page, req, noLetter, profile, cvPath).catch((e) => e);
+    expect(err).toBeInstanceOf(MissingAnswer);
+    expect(err.fieldIds).toEqual(["cover_letter_text"]);
+    const answers = { ...content.answers, cover_letter_text: "My own letter." };
+    await greenhouse.fill(page, req, { ...noLetter, answers }, profile, cvPath);
+    expect(await page.locator("#cover_letter_text").inputValue()).toBe("My own letter.");
+  });
+
   it("combobox: typed text is discarded; fill picks the option", async () => {
     await page.goto(`${origin}/greenhouse`);
     const hidden = page.locator("input[name='job_application[answers_attributes][5][boolean_value]']");

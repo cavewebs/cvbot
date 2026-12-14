@@ -220,6 +220,32 @@ describe("apply state machine", () => {
     expect((await db().select().from(savedAnswers).where(eq(savedAnswers.userId, app.userId))).map((x) => x.questionKey)).toEqual(["favourite colour"]); // auto-filled first name: not saved for reuse
   });
 
+  it("a required letter field with no letter is asked at prepare, and the user's text is submitted", async () => {
+    fakeLlm(); // tailoring returns no letter
+    const app = await mkApp();
+    await saveColour(app.userId);
+    const letter: FormField = { id: "cover_letter_text", label: "Cover Letter", type: "textarea", required: true };
+    const ad = fakeAdapter({ fields: [...FIELDS, letter] });
+    ad.autoFilledIds = (spec) => spec.fields.filter((f) => ["first_name", "resume", letter.id].includes(f.id)).map((f) => f.id);
+    ad.coverLetterId = () => letter.id;
+    await runPrepare(app, deps(ad));
+    const waiting = await get(app.id);
+    expect(waiting.status).toBe("needs_input");
+    expect(waiting.content?.unanswered).toEqual([{ id: letter.id, label: "Cover Letter" }]);
+    expect(ad.filled).toEqual([]); // asked before any submit
+
+    await answerInput(app.userId, app.id, { [letter.id]: "My own letter." });
+    await runPrepare(await get(app.id), deps(ad));
+    const prepared = await get(app.id);
+    expect(prepared.status).toBe("queued"); // not asked again
+    expect(prepared.content?.answers[letter.id]).toBe("My own letter.");
+    expect((await db().select().from(savedAnswers).where(eq(savedAnswers.userId, app.userId))).map((x) => x.questionKey)).toEqual(["favourite colour"]); // a letter is not reused
+
+    await runSubmit(prepared, deps(ad));
+    expect((await get(app.id)).status).toBe("submitted");
+    expect(ad.filled[0].answers[letter.id]).toBe("My own letter.");
+  });
+
   it("a consent answer is not reused when the question changes under the same id, nor saved", async () => {
     fakeLlm();
     const app = await mkApp();

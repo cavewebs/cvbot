@@ -112,6 +112,20 @@ describe("lever adapter", () => {
     expect(await h.page.locator("#resume-upload-input").evaluate((e: HTMLInputElement) => e.files?.length)).toBe(1);
   });
 
+  it("a required letter field takes the user's own text when tailoring made no letter", async () => {
+    await h.page.goto(`${h.origin}/lever`);
+    const spec = await lever.readForm(h.page);
+    const req = { ...spec, fields: spec.fields.map((f) => (f.id === "additional-information" ? { ...f, required: true } : f)) };
+    expect(lever.coverLetterId?.(req)).toBe("additional-information");
+    const noLetter = { ...content, coverLetter: undefined };
+    const err = await lever.fill(h.page, req, noLetter, profile, h.cvPath).catch((e) => e);
+    expect(err).toBeInstanceOf(MissingAnswer);
+    expect(err.fieldIds).toEqual(["additional-information"]);
+    const answers = { ...content.answers, "additional-information": "My own letter." };
+    await lever.fill(h.page, req, { ...noLetter, answers }, profile, h.cvPath);
+    expect(await val("#additional-information")).toBe("My own letter.");
+  });
+
   it("unknown required field throws MissingAnswer before touching the page", async () => {
     await h.page.goto(`${h.origin}/lever`);
     const spec = await lever.readForm(h.page);
