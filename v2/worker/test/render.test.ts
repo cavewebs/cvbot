@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { Profile } from "@cvbot/db/src/types.ts";
-import { closeBrowser, readFile, renderCvPdf, storeFile } from "../src/render.ts";
+import { closeBrowser, getBrowser, readFile, renderCvPdf, storeFile } from "../src/render.ts";
 import { extractText } from "../src/profile.ts";
 
 afterAll(closeBrowser);
@@ -23,6 +23,19 @@ describe("render", () => {
     const text = await extractText(pdf, "application/pdf");
     expect(text).toContain("<img src=x onerror=alert(1)>");
     expect(text).toContain("<b>x</b>");
+  });
+
+  it("keeps script and remote-image markup inert", async () => {
+    const pdf = await renderCvPdf(profile("Ada"), "<script>alert(1)</script>\n<img src=http://127.0.0.1:1/x>");
+    const text = await extractText(pdf, "application/pdf");
+    expect(text).toContain("<script>alert(1)</script>");
+    expect(text).toContain("<img src=http://127.0.0.1:1/x>");
+  });
+
+  it("recovers after the shared browser dies", async () => {
+    await (await getBrowser()).close();
+    const pdf = await renderCvPdf(profile("Ada"), cv);
+    expect(pdf.subarray(0, 4).toString()).toBe("%PDF");
   });
 
   it("stores and reads files locally, rejects traversal", async () => {
