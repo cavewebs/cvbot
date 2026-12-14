@@ -1,7 +1,7 @@
-import { mkdir, readFile as fsRead, writeFile } from "node:fs/promises";
+import { mkdir, readFile as fsRead, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
 // Playwright-free (R25): the web app reads stored files through this module.
 // import.meta.url, not .dirname: Next bundles this module for the web app and only keeps the former.
@@ -50,4 +50,12 @@ export async function readFile(key: string): Promise<Buffer> {
     return Buffer.from(await r.Body!.transformToByteArray());
   }
   return fsRead(localPath(key));
+}
+
+/** Deletes a stored file; a missing one is not an error. */
+export async function deleteFile(key: string): Promise<void> {
+  const b = bucket();
+  assertKey(key);
+  if (b) { await b.s3.send(new DeleteObjectCommand({ Bucket: b.Bucket, Key: key })); return; }
+  await rm(localPath(key), { force: true });
 }

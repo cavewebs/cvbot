@@ -169,13 +169,15 @@ const SPONSOR = /sponsor/i;
 // R19/R20: a choice field asking for consent/attestation is the user's call: standing answers only, never saved
 // answers (keyed by question text, so they'd carry consent from one employer to the next) and never the LLM.
 const CONSENT = /\b(agree\w*|consent\w*|accept\w*|acknowledg\w*|certif\w*|attest\w*|confirm\w*|declar\w*|privacy|gdpr|retain|retention|data protection|terms\b|read and understood|i have read)/i;
-// A text field that is a signature: typing the user's name there signs something in their name.
+// A text field is consent only by attestation wording or a signature (typing the user's name signs in their name):
+// the broad pattern would send "List your certifications" to the user every time.
+const ATTEST = /\bi (?:hereby )?(?:certify|attest|agree|consent|acknowledge|declare|confirm)\b|\bby (?:typing|signing|submitting)\b|read and understood|i have read/i;
 const SIGNATURE = /\bsign(?:ature|ed)?\b|type your (?:full )?name/i;
 const CHOICE = new Set<FormField["type"]>(["select", "multiselect", "radio", "checkbox"]);
 const isText = (f: FormField) => f.type === "text" || f.type === "textarea";
 /** A field asking for consent, attestation or a signature: the user's call, per application. */
 export const isConsentField = (f: FormField): boolean =>
-  CHOICE.has(f.type) ? CONSENT.test([f.label, ...(f.options ?? [])].join(" ")) : isText(f) && (CONSENT.test(f.label) || SIGNATURE.test(f.label));
+  CHOICE.has(f.type) ? CONSENT.test([f.label, ...(f.options ?? [])].join(" ")) : isText(f) && (ATTEST.test(f.label) || SIGNATURE.test(f.label));
 const SENSITIVE = /authori[sz]|citizen|visa|sponsor|employ(?:ment)? eligib|right to work|legally|work permit|eligible to work|relocat|salary|compensation|notice|start date|available to start|availability|when can you start|how soon|\bstart\b/i;
 
 // R23: link fields are answered only from profile.links, matched by kind; never the LLM (it could invent a URL).

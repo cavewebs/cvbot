@@ -24,6 +24,7 @@ import { isAllowedApplyUrl } from "./feeds/url.ts";
 import { normaliseQuestion, prepareContent } from "./tailor.ts";
 import { sendTapNow } from "./notify.ts";
 import { readFile, renderCvPdf, storeFile } from "./render.ts";
+import { deleteFile } from "./storage.ts";
 
 export { answerInput } from "./answers.ts";
 
@@ -204,7 +205,7 @@ export async function runPrepare(app: Application, deps: Partial<ApplyDeps> = {}
     // The mode is read in the same statement, not from the load before the LLM calls: a switch to review meanwhile
     // (R39, whose own sweep may already have run) still holds this one for approval.
     const review = sql`exists (select 1 from ${preferences} where ${preferences.userId} = ${app.userId}::uuid and ${preferences.mode} = 'review')`;
-    await db()
+    const updated = await db()
       .update(applications)
       .set({
         status: sql`(case when ${review} then 'ready_for_review' else 'queued' end)::application_status`,
@@ -215,7 +216,12 @@ export async function runPrepare(app: Application, deps: Partial<ApplyDeps> = {}
         reason: null,
         claimedAt: null,
       })
-      .where(and(eq(applications.id, app.id), eq(applications.status, "preparing")));
+      .where(and(eq(applications.id, app.id), eq(applications.status, "preparing")))
+      .returning({ id: applications.id });
+    // The row now points at this run's PDF: the previous one is no longer reachable (best effort, never fails the run).
+    if (updated.length && app.cvPdfKey && app.cvPdfKey !== key) {
+      await deleteFile(app.cvPdfKey).catch((e) => console.error(`runPrepare ${app.id}: deleting ${app.cvPdfKey}`, e));
+    }
   } catch (e) {
     console.error(`runPrepare ${app.id}`, e);
     if (e instanceof BadUrl) return void (await skip("bad-url"));
@@ -294,6 +300,8 @@ export async function runSubmit(app: Application, deps: Partial<ApplyDeps> = {})
       const now = await row();
       if (now?.status !== "running" || now.at.getTime() !== mine?.at.getTime()) {
         console.error(`runSubmit ${app.id}: the row moved on (${now?.status}) before the click; not submitting`);
+        // Still running but touched by someone else: nothing was clicked, so it goes back to the queue, not to the sweep.
+        if (now?.status === "running") await out("queued");
         return;
       }
       clicked = true; // from here on the click may have happened: never retry

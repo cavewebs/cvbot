@@ -2,7 +2,7 @@
 // nothing leaves the machine (every other request is aborted), and the worker's ATS-host checks run unchanged.
 import { randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { connect as tcpConnect, type AddressInfo, type Socket } from "node:net";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { request as httpRequest } from "node:http";
@@ -397,6 +397,60 @@ describe("live view", () => {
       for (const t of ["public.example.test:22", "public.example.test:25", "198.51.100.7:5432"]) expect(await connectStatus(t), t).toBe(403); // only 80 and 443
     } finally {
       await proxy.close();
+    }
+  });
+
+  it("egress proxy: an idle client socket and an idle CONNECT tunnel are closed after the timeout", async () => {
+    const proxy = await startEgressProxy({ allow: [`127.0.0.1:${sinkPort}`], idleMs: 200 });
+    const { hostname, port } = new URL(proxy.server);
+    const closedWithin = (s: Socket, ms: number) =>
+      new Promise<boolean>((resolve) => {
+        const t = setTimeout(() => resolve(false), ms);
+        s.on("close", () => { clearTimeout(t); resolve(true); });
+        s.on("error", () => {});
+      });
+    try {
+      const idle = tcpConnect(Number(port), hostname); // connected, never sends a byte
+      expect(await closedWithin(idle, 2_000)).toBe(true);
+
+      const tunnel = await new Promise<Socket>((resolve, reject) => {
+        const req = httpRequest({ host: hostname, port, method: "CONNECT", path: `127.0.0.1:${sinkPort}` });
+        req.on("connect", (res, socket) => (res.statusCode === 200 ? resolve(socket) : reject(new Error(`${res.statusCode}`))));
+        req.on("error", reject);
+        req.end();
+      });
+      expect(await closedWithin(tunnel, 2_000)).toBe(true);
+    } finally {
+      await proxy.close();
+    }
+  });
+
+  it("egress proxy: an upstream reset mid-body destroys the client response (never looks complete)", async () => {
+    const upstream = createServer((_req, res) => {
+      res.writeHead(200, { "content-length": "1000" });
+      res.write("partial");
+      setTimeout(() => res.socket?.destroy(), 50); // reset before the promised 1000 bytes
+    });
+    await new Promise<void>((r) => upstream.listen(0, "127.0.0.1", r));
+    const origin = `127.0.0.1:${(upstream.address() as AddressInfo).port}`;
+    const proxy = await startEgressProxy({ allow: [origin] });
+    const { hostname, port } = new URL(proxy.server);
+    try {
+      const outcome = await new Promise<string>((resolve) => {
+        const req = httpRequest({ host: hostname, port, path: `http://${origin}/` }, (res) => {
+          expect(res.statusCode).toBe(200);
+          res.on("data", () => {});
+          res.on("end", () => resolve("end"));
+          res.on("aborted", () => resolve("aborted"));
+          res.on("error", () => resolve("aborted"));
+        });
+        req.on("error", () => resolve("aborted"));
+        req.end();
+      });
+      expect(outcome).toBe("aborted");
+    } finally {
+      await proxy.close();
+      await new Promise((r) => upstream.close(r));
     }
   });
 

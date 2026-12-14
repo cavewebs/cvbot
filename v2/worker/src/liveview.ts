@@ -86,7 +86,11 @@ export type EgressProxy = { server: string; close: () => Promise<void> };
  * loopback, link-local (metadata), CGNAT and special-range addresses and local-only names, and connects to the exact
  * address it checked. So redirects, subresources, WebSockets and DNS rebinding can't reach our network.
  */
-export async function startEgressProxy({ lookup = defaults.lookup, allow = [] }: Partial<Pick<LiveDeps, "lookup" | "allow">> = {}): Promise<EgressProxy> {
+export async function startEgressProxy({
+  lookup = defaults.lookup,
+  allow = [],
+  idleMs = PROXY_IDLE_MS, // test only: a shorter idle timeout
+}: Partial<Pick<LiveDeps, "lookup" | "allow"> & { idleMs: number }> = {}): Promise<EgressProxy> {
   const sockets = new Set<Socket>();
   /** The one address to connect to, or null when refused. */
   async function resolve(host: string, port: number): Promise<string | null> {
@@ -117,7 +121,7 @@ export async function startEgressProxy({ lookup = defaults.lookup, allow = [] }:
       r.on("error", () => res.destroy());
       r.pipe(res);
     });
-    up.setTimeout(PROXY_IDLE_MS, () => up.destroy(new Error("upstream idle")));
+    up.setTimeout(idleMs, () => up.destroy(new Error("upstream idle")));
     up.on("error", () => (res.headersSent ? res.destroy() : res.writeHead(502).end()));
     res.on("close", () => up.destroy()); // the browser went away: so does the upstream request
     req.pipe(up);
@@ -128,7 +132,7 @@ export async function startEgressProxy({ lookup = defaults.lookup, allow = [] }:
     const ip = m ? await resolve(m[1], Number(m[2])) : null;
     if (!m || !ip) return void client.end("HTTP/1.1 403 Forbidden\r\n\r\n");
     const up = netConnect(Number(m[2]), ip, () => {
-      up.setTimeout(PROXY_IDLE_MS, () => up.destroy());
+      up.setTimeout(idleMs, () => up.destroy());
       client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
       if (head.length) up.write(head);
       up.pipe(client);
@@ -140,7 +144,7 @@ export async function startEgressProxy({ lookup = defaults.lookup, allow = [] }:
   });
   server.on("upgrade", (_req, socket: Socket) => socket.destroy()); // WebSockets come through CONNECT
   server.on("connection", (s) => {
-    s.setTimeout(PROXY_IDLE_MS, () => s.destroy());
+    s.setTimeout(idleMs, () => s.destroy());
     sockets.add(s);
     s.on("close", () => sockets.delete(s));
   });

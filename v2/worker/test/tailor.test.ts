@@ -370,6 +370,8 @@ describe("standing answers (R13)", () => {
     "Signed",
     "Type your name to confirm",
     "I have read the privacy notice (type your initials)",
+    "I certify that the above is true",
+    "By typing your name below you agree to the terms",
   ])("signature or consent text field %j is unanswered: never the LLM, standing or saved answers", async (label) => {
     const f = fake({ answers: { q: { answer: "Jane Doe", evidence: "Jane Doe j@x.io" } } });
     const q = field({ id: "q", label, type: "text" });
@@ -378,6 +380,14 @@ describe("standing answers (R13)", () => {
     expect(r.unanswered).toEqual([q]);
     expect(r.content.answers).toEqual({});
     expect(f.answerCalls).toBe(0);
+  });
+  it("a text field that only mentions certifications goes down the normal path", async () => {
+    const f = fake({ answers: { q: { answer: "AWS Solutions Architect", evidence: "AWS Solutions Architect" } } });
+    const q = field({ id: "q", label: "List your certifications", type: "textarea" });
+    const r = await run(standing(), [q]);
+    expect(f.answerCalls).toBe(1);
+    expect(r.unanswered).toEqual([]);
+    expect(r.content.answers).toEqual({ q: "AWS Solutions Architect" });
   });
   it("a 'read and understood' choice goes to the user, never the LLM", async () => {
     const f = fake({ answers: { q: "Yes" } });

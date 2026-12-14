@@ -241,6 +241,27 @@ describe("apply state machine", () => {
     expect(await get(app.id)).toMatchObject({ status: "failed", reason: "unconfirmed", attempts: 0 });
   });
 
+  it("a row still running but touched by someone else before the click goes back to queued, nothing clicked", async () => {
+    const app = await queued();
+    const ad = fakeAdapter({ fill: async () => { await db().update(applications).set({ updatedAt: new Date(Date.now() + 60_000) }).where(eq(applications.id, app.id)); } });
+    await runSubmit(app, deps(ad));
+    expect(ad.submits).toBe(0);
+    expect(await get(app.id)).toMatchObject({ status: "queued", attempts: 0 });
+  });
+
+  it("a re-prepare deletes the previous run's CV PDF", async () => {
+    const q = await queued();
+    const old = q.cvPdfKey!;
+    expect((await readFile(old)).subarray(0, 4).toString()).toBe("%PDF");
+    await db().update(applications).set({ status: "preparing" }).where(eq(applications.id, q.id));
+    await runPrepare(await get(q.id), deps(fakeAdapter()));
+    const again = await get(q.id);
+    expect(again.status).toBe("queued");
+    expect(again.cvPdfKey).not.toBe(old);
+    expect((await readFile(again.cvPdfKey!)).subarray(0, 4).toString()).toBe("%PDF");
+    await expect(readFile(old)).rejects.toThrow();
+  });
+
   it("challenge sets needs_tap with token and 24h expiry", async () => {
     const app = await queued();
     const d = deps(fakeAdapter({ result: () => ({ kind: "challenge" }) }));
