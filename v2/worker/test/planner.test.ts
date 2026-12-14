@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { applications, companies, db, jobs, matches, preferences, users } from "@cvbot/db";
 import { eq } from "drizzle-orm";
 import { planAuto } from "../src/planner.ts";
@@ -58,5 +58,19 @@ describe("planAuto", () => {
     expect(await planAuto()).toBe(0);
     await db().update(applications).set({ status: "skipped" }).where(eq(applications.userId, u));
     expect(await planAuto()).toBe(1);
+  });
+  it("one failing user does not stop the others", async () => {
+    const bad = await mkUser(); await mkMatch(bad, 90);
+    const good = await mkUser(); const j = await mkMatch(good, 90);
+    const queue = await import("@cvbot/db");
+    const orig = queue.startApplication;
+    const spy = vi.spyOn(queue, "startApplication").mockImplementation(async (uid, ...rest) => {
+      if (uid === bad) throw new Error("boom");
+      return orig(uid, ...rest);
+    });
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await planAuto()).toBe(1);
+    expect(await appsOf(good)).toEqual([j]);
+    spy.mockRestore(); err.mockRestore();
   });
 });

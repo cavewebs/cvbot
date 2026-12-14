@@ -1,8 +1,6 @@
 import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "./client.ts";
-import { applications, matches, preferences, type Application, type ApplicationStatus } from "./schema.ts";
-
-const LEASE_MS = 15 * 60_000;
+import { applications, jobs, matches, preferences, type Application, type ApplicationStatus } from "./schema.ts";
 
 /** Takes one row in the given statuses and leases it; a row stays claimed for 15 minutes unless a transition releases it. */
 export async function claimNext(statuses: ApplicationStatus[]): Promise<Application | null> {
@@ -13,7 +11,7 @@ export async function claimNext(statuses: ApplicationStatus[]): Promise<Applicat
       .where(
         and(
           inArray(applications.status, statuses),
-          or(isNull(applications.claimedAt), lt(applications.claimedAt, new Date(Date.now() - LEASE_MS))),
+          or(isNull(applications.claimedAt), lt(applications.claimedAt, sql`now() - interval '15 minutes'`)),
         ),
       )
       .orderBy(applications.createdAt)
@@ -22,7 +20,7 @@ export async function claimNext(statuses: ApplicationStatus[]): Promise<Applicat
     if (!row) return null;
     const [claimed] = await tx
       .update(applications)
-      .set({ claimedAt: new Date() })
+      .set({ claimedAt: sql`now()` })
       .where(eq(applications.id, row.id))
       .returning();
     return claimed;
@@ -34,7 +32,7 @@ export async function transition(
   id: string,
   from: ApplicationStatus[],
   to: ApplicationStatus,
-  patch: Partial<Application> = {},
+  patch: Partial<Omit<Application, "id" | "userId" | "jobId" | "createdAt">> = {},
 ): Promise<boolean> {
   const rows = await db()
     .update(applications)
@@ -57,12 +55,24 @@ const countToday = async (q: Q, userId: string) => {
 
 export const appliedToday = (userId: string): Promise<number> => countToday(db(), userId);
 
-/** Inserts a `preparing` application. Null on duplicate (user, job), missing preferences, or cap reached. */
-export async function startApplication(userId: string, jobId: string): Promise<string | null> {
+/**
+ * Inserts a `preparing` application. Null on duplicate (user, job), closed job, missing preferences or cap reached.
+ * source 'auto' also re-checks mode/consent and that the match is still `new`; 'user' skips those.
+ */
+export async function startApplication(userId: string, jobId: string, source: "auto" | "user"): Promise<string | null> {
   return db().transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`);
-    const [prefs] = await tx.select({ cap: preferences.dailyCap }).from(preferences).where(eq(preferences.userId, userId));
-    if (!prefs || (await countToday(tx, userId)) >= prefs.cap) return null;
+    const [job] = await tx.select({ closedAt: jobs.closedAt }).from(jobs).where(eq(jobs.id, jobId));
+    if (!job || job.closedAt) return null;
+    const [prefs] = await tx.select().from(preferences).where(eq(preferences.userId, userId));
+    if (!prefs || (await countToday(tx, userId)) >= prefs.dailyCap) return null;
+    if (source === "auto" && (prefs.mode !== "auto" || !prefs.autoConsentAt)) return null;
+    const [match] = await tx
+      .select({ state: matches.state })
+      .from(matches)
+      .where(and(eq(matches.userId, userId), eq(matches.jobId, jobId)))
+      .for("update");
+    if (source === "auto" && match?.state !== "new") return null;
     // Same outcome as catching 23505, without aborting the transaction.
     const [app] = await tx
       .insert(applications)
@@ -70,7 +80,7 @@ export async function startApplication(userId: string, jobId: string): Promise<s
       .onConflictDoNothing({ target: [applications.userId, applications.jobId] })
       .returning({ id: applications.id });
     if (!app) return null;
-    await tx.update(matches).set({ state: "applied" }).where(and(eq(matches.userId, userId), eq(matches.jobId, jobId)));
+    if (match) await tx.update(matches).set({ state: "applied" }).where(and(eq(matches.userId, userId), eq(matches.jobId, jobId)));
     return app.id;
   });
 }

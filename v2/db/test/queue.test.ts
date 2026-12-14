@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "../src/client.ts";
-import { applications, companies, jobs, preferences, users } from "../src/schema.ts";
+import { applications, companies, jobs, matches, preferences, users } from "../src/schema.ts";
 import { appliedToday, claimNext, expireStale, startApplication, transition } from "../src/queue.ts";
 
 let userId: string;
@@ -60,22 +60,22 @@ describe("transition", () => {
 describe("startApplication", () => {
   it("cap holds under concurrency", async () => {
     const ids = await Promise.all(Array.from({ length: 10 }, mkJob));
-    const r = await Promise.all(ids.map((j) => startApplication(userId, j)));
+    const r = await Promise.all(ids.map((j) => startApplication(userId, j, "user")));
     expect(r.filter(Boolean)).toHaveLength(3);
     expect(await appliedToday(userId)).toBe(3);
   });
   it("duplicate (user, job) returns null", async () => {
     const j = await mkJob();
-    expect(await startApplication(userId, j)).toBeTruthy();
-    expect(await startApplication(userId, j)).toBeNull();
+    expect(await startApplication(userId, j, "user")).toBeTruthy();
+    expect(await startApplication(userId, j, "user")).toBeNull();
   });
   it("skipped applications free the slot", async () => {
     const [a, b, c, d] = await Promise.all([mkJob(), mkJob(), mkJob(), mkJob()]);
-    const id = await startApplication(userId, a);
-    await startApplication(userId, b); await startApplication(userId, c);
-    expect(await startApplication(userId, d)).toBeNull();
+    const id = await startApplication(userId, a, "user");
+    await startApplication(userId, b, "user"); await startApplication(userId, c, "user");
+    expect(await startApplication(userId, d, "user")).toBeNull();
     await db().update(applications).set({ status: "skipped" }).where(eq(applications.id, id!));
-    expect(await startApplication(userId, d)).toBeTruthy();
+    expect(await startApplication(userId, d, "user")).toBeTruthy();
   });
   it("yesterday's applications do not count", async () => {
     const a = await mkApp();
@@ -84,7 +84,40 @@ describe("startApplication", () => {
   });
   it("no preferences row means no start", async () => {
     await db().delete(preferences);
-    expect(await startApplication(userId, await mkJob())).toBeNull();
+    expect(await startApplication(userId, await mkJob(), "user")).toBeNull();
+  });
+});
+
+describe("startApplication policy (R15)", () => {
+  const consent = () => db().update(preferences).set({ autoConsentAt: new Date() }).where(eq(preferences.userId, userId));
+  const mkMatch = (jobId: string, state: "new" | "dismissed" = "new") => db().insert(matches).values({ userId, jobId, score: 90, state });
+  it("auto returns null when consent was revoked or mode is review", async () => {
+    await consent();
+    const j = await mkJob(); await mkMatch(j);
+    await db().update(preferences).set({ autoConsentAt: null }).where(eq(preferences.userId, userId));
+    expect(await startApplication(userId, j, "auto")).toBeNull();
+    await consent();
+    await db().update(preferences).set({ mode: "review" }).where(eq(preferences.userId, userId));
+    expect(await startApplication(userId, j, "auto")).toBeNull();
+  });
+  it("closed job returns null for both sources", async () => {
+    await consent();
+    const j = await mkJob(); await mkMatch(j);
+    await db().update(jobs).set({ closedAt: new Date() }).where(eq(jobs.id, j));
+    expect(await startApplication(userId, j, "auto")).toBeNull();
+    expect(await startApplication(userId, j, "user")).toBeNull();
+  });
+  it("auto with a dismissed match returns null and inserts nothing", async () => {
+    await consent();
+    const j = await mkJob(); await mkMatch(j, "dismissed");
+    expect(await startApplication(userId, j, "auto")).toBeNull();
+    expect(await db().select().from(applications)).toHaveLength(0);
+  });
+  it("user works in review mode and marks the match applied", async () => {
+    await db().update(preferences).set({ mode: "review" }).where(eq(preferences.userId, userId));
+    const j = await mkJob(); await mkMatch(j, "dismissed");
+    expect(await startApplication(userId, j, "user")).toBeTruthy();
+    expect((await db().select().from(matches))[0].state).toBe("applied");
   });
 });
 

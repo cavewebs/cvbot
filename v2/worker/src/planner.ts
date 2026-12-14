@@ -9,6 +9,7 @@ export async function planAuto(): Promise<number> {
     .where(and(eq(preferences.mode, "auto"), isNotNull(preferences.autoConsentAt)));
   let started = 0;
   for (const u of users) {
+    try {
     const room = u.dailyCap - (await appliedToday(u.userId));
     if (room <= 0) continue;
     const candidates = await db()
@@ -28,7 +29,10 @@ export async function planAuto(): Promise<number> {
       )
       .orderBy(desc(matches.score))
       .limit(room);
-    for (const c of candidates) if (await startApplication(u.userId, c.jobId)) started++;
+    for (const c of candidates) if (await startApplication(u.userId, c.jobId, "auto")) started++;
+    } catch (err) {
+      console.error(`planAuto: user ${u.userId} failed`, err); // one bad user must not stop the others
+    }
   }
   return started;
 }
