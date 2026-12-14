@@ -43,7 +43,7 @@ export type ApplyDeps = {
 
 // A separate headed browser for employer pages (Xvfb in Docker); render.ts's headless one is for PDFs only.
 let applyBrowser: Promise<Browser> | undefined;
-const getApplyBrowser = () =>
+export const getApplyBrowser = () =>
   (applyBrowser ??= chromium.launch({ headless: false }).then(
     (b) => { b.on("disconnected", () => { applyBrowser = undefined; }); return b; },
     (e) => { applyBrowser = undefined; throw e; },
@@ -120,7 +120,8 @@ async function withSession<T>(d: ApplyDeps, url: string, fn: (s: Session) => Pro
   }
 }
 
-async function load(app: Application) {
+/** The job, its ATS, the user's mode and profile for an application (also the live view's). */
+export async function load(app: Application) {
   const [row] = await db()
     .select({ job: jobs, kind: companies.atsKind, mode: preferences.mode, profile: profiles })
     .from(jobs)
@@ -208,6 +209,18 @@ export async function runPrepare(app: Application, deps: Partial<ApplyDeps> = {}
   }
 }
 
+/** Stores a full-page screenshot as screens/<id>.png; null (logged) if it fails. */
+export async function screenshot(appId: string, page: Page): Promise<string | null> {
+  const key = `screens/${appId}.png`;
+  try {
+    await storeFile(key, await page.screenshot({ fullPage: true }), "image/png");
+    return key;
+  } catch (e) {
+    console.error(`screenshot ${appId}`, e);
+    return null;
+  }
+}
+
 /** queued → running → submitted | skipped | needs_tap | needs_input | failed | queued (retry) | preparing. */
 export async function runSubmit(app: Application, deps: Partial<ApplyDeps> = {}): Promise<void> {
   const d = { ...defaults, ...deps };
@@ -222,16 +235,7 @@ export async function runSubmit(app: Application, deps: Partial<ApplyDeps> = {})
   // R16: claim the row as running before opening anything; a worker whose lease lapsed loses here.
   if (!(await transition(app.id, ["queued"], "running"))) return;
   const out = (to: ApplicationStatus, patch: Parameters<typeof transition>[3] = {}) => transition(app.id, ["running"], to, patch);
-  const shot = async (page: Page) => {
-    const key = `screens/${app.id}.png`;
-    try {
-      await storeFile(key, await page.screenshot({ fullPage: true }), "image/png");
-      return key;
-    } catch (e) {
-      console.error(`screenshot ${app.id}`, e);
-      return null;
-    }
-  };
+  const shot = (page: Page) => screenshot(app.id, page);
   const content = app.content;
   const prepared: FormSpec = app.formSpec;
   let clicked = false;

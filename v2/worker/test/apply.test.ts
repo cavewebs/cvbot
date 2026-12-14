@@ -51,6 +51,7 @@ function fakeAdapter(o: { fields?: FormField[]; hash?: () => string; result?: ()
     autoFilledIds: (spec) => spec.fields.filter((f) => ["first_name", "resume"].includes(f.id)).map((f) => f.id),
     fill: async (_p, _s, content, _pr, cvPath) => { a.filled.push({ answers: content.answers, cvPath }); await o.fill?.(); },
     submit: async () => { a.submits++; return o.result?.() ?? { kind: "confirmed" }; },
+    state: async () => "form",
   };
   return a;
 }

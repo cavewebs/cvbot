@@ -75,8 +75,20 @@
       <div class="application--submit"><button type="submit" class="btn btn--pill">Submit application</button></div>
       <div class="application--turnstile"><iframe src="https://challenges.cloudflare.com/cdn-cgi/challenge-platform/turnstile/if/ov2/av0/rcv/abc/normal" title="Widget containing a Cloudflare security challenge" width="300" height="65" style="border:0"></iframe></div>
     </form>
+    <!-- Test stand-in for the human check (Task 15): a person clicks it in the live view and the ATS then shows its
+         confirmation. Fixed in a corner so it is on screen wherever the page is scrolled. -->
+    <div id="human-check" style="position:fixed;top:8px;right:8px">
+      <button type="button" id="human-check-done">Verify you are human</button></div>
+    <div id="thanks" hidden><h1>Thank you for applying.</h1><p>Your application has been received.</p></div>
   </div>
 </main>
+<script>
+  document.getElementById("human-check-done").addEventListener("click", () => {
+    document.getElementById("application-form").hidden = true;
+    document.getElementById("human-check").hidden = true;
+    document.getElementById("thanks").hidden = false;
+  });
+</script>
 <script>
   // Minimal react-select stand-in (the live page's selects are not native <select>s).
   for (const input of document.querySelectorAll("input[role=combobox]")) {

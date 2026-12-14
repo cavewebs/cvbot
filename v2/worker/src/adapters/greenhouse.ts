@@ -1,6 +1,6 @@
 import type { Page } from "playwright";
 import type { FormField } from "@cvbot/db/src/types.ts";
-import { fillField, formHash, MissingAnswer, readFields, submitForm } from "./common.ts";
+import { fillField, formHash, formState, MissingAnswer, readFields, submitForm } from "./common.ts";
 import type { Adapter } from "./types.ts";
 
 const form = (page: Page) => page.locator("form#application-form, form:has(#first_name)").first();
@@ -47,4 +47,5 @@ export const greenhouse: Adapter = {
 
   submit: (page, opts) =>
     submitForm(page, form(page), form(page).locator("button[type=submit], input[type=submit]").first(), CONFIRMED, opts),
+  state: (page) => formState(page, form(page), CONFIRMED),
 };

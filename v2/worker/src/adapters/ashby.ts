@@ -1,6 +1,6 @@
 import type { Page } from "playwright";
 import type { FormField, Profile } from "@cvbot/db/src/types.ts";
-import { fillField, formHash, MissingAnswer, readFields, submitForm } from "./common.ts";
+import { fillField, formHash, formState, MissingAnswer, readFields, submitForm } from "./common.ts";
 import type { Adapter } from "./types.ts";
 
 // Ashby renders the form client-side and swaps the container for a success message after its own POST.
@@ -42,4 +42,5 @@ export const ashby: Adapter = {
 
   submit: (page, opts) =>
     submitForm(page, form(page), form(page).locator(".ashby-application-form-submit-button").first(), CONFIRMED, opts),
+  state: (page) => formState(page, form(page), CONFIRMED),
 };

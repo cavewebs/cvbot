@@ -28,3 +28,5 @@ ol.steps [aria-current] { font-weight: 700; }
 ul.cards { list-style: none; padding: 0; }
 ul.cards > li { border: 1px solid var(--line); border-radius: 6px; padding: .75rem 1rem; margin-bottom: .75rem; }
 img.shot { max-width: 100%; border: 1px solid var(--line); }
+.tap canvas { display: block; width: 100%; height: auto; border: 1px solid var(--line); touch-action: manipulation; cursor: pointer; }
+.tap-keys div { display: flex; gap: .5rem; flex-wrap: wrap; }

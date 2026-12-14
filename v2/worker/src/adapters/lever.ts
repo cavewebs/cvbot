@@ -1,6 +1,6 @@
 import type { Page } from "playwright";
 import type { FormField, Profile } from "@cvbot/db/src/types.ts";
-import { fillField, formHash, MissingAnswer, readFields, submitForm } from "./common.ts";
+import { fillField, formHash, formState, MissingAnswer, readFields, submitForm } from "./common.ts";
 import type { Adapter } from "./types.ts";
 
 const form = (page: Page) => page.locator("form#application-form, form:has([name=resume])").first();
@@ -49,4 +49,5 @@ export const lever: Adapter = {
 
   // #btn-submit runs Lever's invisible hCaptcha, which posts the form or shows a challenge (detected, never touched).
   submit: (page, opts) => submitForm(page, form(page), form(page).locator("#btn-submit"), CONFIRMED, opts),
+  state: (page) => formState(page, form(page), CONFIRMED),
 };

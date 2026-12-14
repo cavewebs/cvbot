@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { applications, companies, db, jobs, matches, preferences, profiles } from "@cvbot/db";
 
@@ -22,6 +22,21 @@ export async function getApplication(userId: string, id: string) {
     .innerJoin(jobs, eq(jobs.id, applications.jobId))
     .innerJoin(companies, eq(companies.id, jobs.companyId))
     .where(and(eq(applications.id, id), eq(applications.userId, userId)));
+  return row ?? null;
+}
+
+/**
+ * The public tap page (R37): company and title only, for a token that is pending (needs_tap, or running while a viewer
+ * is connected or reloading) and unexpired; null otherwise. The token is the credential, so nothing else is shown.
+ */
+export async function getTap(token: string) {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
+  const [row] = await db()
+    .select({ company: companies.name, title: jobs.title })
+    .from(applications)
+    .innerJoin(jobs, eq(jobs.id, applications.jobId))
+    .innerJoin(companies, eq(companies.id, jobs.companyId))
+    .where(and(eq(applications.tapToken, token), inArray(applications.status, ["needs_tap", "running"]), gt(applications.tapExpiresAt, sql`now()`)));
   return row ?? null;
 }
 

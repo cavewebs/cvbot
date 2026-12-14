@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { claimNext, closeDb, companies, db, expireStale, profiles } from "@cvbot/db";
 import { closeApplyBrowser, runPrepare, runSubmit, type ApplyDeps } from "./apply.ts";
 import { ingestCompany } from "./ingest.ts";
+import { startLiveView, type LiveView } from "./liveview.ts";
 import { runDigests } from "./notify.ts";
 import { scoreNewMatches } from "./match.ts";
 import { planAuto } from "./planner.ts";
@@ -14,6 +15,7 @@ let timers: NodeJS.Timeout[] = [];
 const inFlight = new Set<Promise<void>>();
 let stopping = false;
 let claiming = false;
+let liveView: Promise<LiveView | null> | undefined;
 
 /** Claims up to CONCURRENCY applications and runs each in the background. */
 async function dispatch(deps: Partial<ApplyDeps>) {
@@ -71,13 +73,16 @@ export function start(deps: Partial<ApplyDeps> = {}): void {
   every("ingest", 6 * 60 * MIN, ingestAll);
   every("match", 15 * MIN, matchAndPlan);
   every("digest", 15 * MIN, () => runDigests(new Date())); // sends once per user per day after 08:00 UTC
+  liveView = startLiveView().catch((e) => (console.error("live view server failed to start", e), null)); // LIVE_VIEW_PORT
 }
 
-/** Stops claiming, waits up to 60 s for in-flight applications, then closes both browsers. */
+/** Stops claiming, ends live sessions, waits up to 60 s for in-flight applications, then closes both browsers. */
 export async function stop(): Promise<void> {
   stopping = true;
   for (const t of timers) clearInterval(t);
   timers = [];
+  await (await liveView)?.close(); // each open session ends by its own rules: never left `running`
+  liveView = undefined;
   let timeout: NodeJS.Timeout | undefined;
   await Promise.race([
     Promise.allSettled([...inFlight]),

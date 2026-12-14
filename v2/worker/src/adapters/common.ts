@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Locator, Page, Response } from "playwright";
 import type { FormField } from "@cvbot/db/src/types.ts";
-import type { SubmitOptions, SubmitResult } from "./types.ts";
+import type { FormState, SubmitOptions, SubmitResult } from "./types.ts";
 
 /** Live submits need both NODE_ENV=production and APPLY_MODE=live; anything else is dry-run. */
 export const isLive = (): boolean => process.env.NODE_ENV === "production" && process.env.APPLY_MODE === "live";
@@ -237,6 +237,15 @@ export async function fillField(scope: Locator, f: FormField, value: string, all
 }
 
 /**
+ * Where the application stands on `page`. "confirmed" needs the confirmation text AND the form gone: a URL change alone
+ * proves nothing (a validation error can re-render the form elsewhere), and text already on the page can't confirm.
+ */
+export async function formState(page: Page, form: Locator, confirmed: RegExp): Promise<FormState> {
+  if (await visible(form)) return "form";
+  return (await visible(page.getByText(confirmed).first())) ? "confirmed" : "gone";
+}
+
+/**
  * Dry-run: returns without clicking. Live: refuses on a visible challenge (`error` is only for failures before the
  * click). After the click: `challenge`, `confirmed` (confirmation text AND the form gone, so text already on the
  * page can't confirm), otherwise `unconfirmed` — it may have gone through, so never retry it.
@@ -268,8 +277,7 @@ export async function submitForm(
     ].map((p) => p.catch(() => {})),
   );
   await page.waitForLoadState("domcontentloaded").catch(() => {});
-  // A URL change alone proves nothing (a validation error can re-render the form elsewhere): the form must be gone.
-  const done = async () => !(await visible(form)) && (await visible(page.getByText(confirmed).first()));
+  const done = async () => (await formState(page, form, confirmed)) === "confirmed";
   if (await detectChallenge(page)) return { kind: "challenge" };
   if (await done()) return { kind: "confirmed" };
   // Give a late challenge a moment to show before settling on unconfirmed.
