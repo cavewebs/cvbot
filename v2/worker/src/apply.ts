@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { chromium, type Browser, type Page, type Response } from "playwright";
 import {
   applications,
@@ -21,8 +21,10 @@ import { detectClosed, MissingAnswer } from "./adapters/common.ts";
 import { adapterFor } from "./adapters/index.ts";
 import type { Adapter, AtsKind } from "./adapters/types.ts";
 import { isAllowedApplyUrl } from "./feeds/url.ts";
-import { isConsentField, normaliseQuestion, prepareContent } from "./tailor.ts";
+import { normaliseQuestion, prepareContent } from "./tailor.ts";
 import { readFile, renderCvPdf, storeFile } from "./render.ts";
+
+export { answerInput } from "./answers.ts";
 
 const DAY = 86_400_000;
 const MAX_ATTEMPTS = 2; // retries after a failure; then skipped
@@ -212,7 +214,7 @@ export async function runSubmit(app: Application, deps: Partial<ApplyDeps> = {})
   if (!adapter) return void (await transition(app.id, ["queued"], "skipped", { reason: "unsupported-ats" }));
   if (r.job.closedAt) return void (await transition(app.id, ["queued"], "skipped", { reason: "closed" }));
   // Stale preparation: the profile changed after the content was made.
-  if (!r.profile || !app.preparedAt || !app.formSpec || !app.content || !app.cvPdfKey || r.profile.updatedAt > app.preparedAt) {
+  if (!r.profile || !app.preparedAt || !app.formSpec || !app.content || r.profile.updatedAt > app.preparedAt) {
     return void (await transition(app.id, ["queued"], "preparing"));
   }
   // R16: claim the row as running before opening anything; a worker whose lease lapsed loses here.
@@ -235,7 +237,14 @@ export async function runSubmit(app: Application, deps: Partial<ApplyDeps> = {})
   try {
     dir = await mkdtemp(join(tmpdir(), "cvbot-"));
     const cvPath = join(dir, "cv.pdf");
-    await writeFile(cvPath, await readFile(app.cvPdfKey));
+    // No key: the user edited the CV at review (web can't render, R25), so render their text now.
+    let cvKey = app.cvPdfKey;
+    if (!cvKey) {
+      cvKey = `cv/${app.id}.pdf`;
+      await storeFile(cvKey, await renderCvPdf(r.profile.data, content.cvText), "application/pdf");
+      await db().update(applications).set({ cvPdfKey: cvKey }).where(eq(applications.id, app.id));
+    }
+    await writeFile(cvPath, await readFile(cvKey));
     await withSession(d, r.job.url, async ({ page, response }) => {
       if (await d.detectClosed(page, response)) return void (await out("skipped", { reason: "closed" }));
       assertOnAts(page);
@@ -291,42 +300,5 @@ export async function runSubmit(app: Application, deps: Partial<ApplyDeps> = {})
     else await retryOrSkip(app, "running", "queued", (e as Error).message);
   } finally {
     if (dir) await rm(dir, { recursive: true, force: true });
-  }
-}
-
-/** Takes the user's answers for their own needs_input application, remembers reusable ones and re-prepares. */
-export async function answerInput(userId: string, appId: string, answers: Record<string, string>): Promise<void> {
-  const [row] = await db()
-    .select({ app: applications, kind: companies.atsKind })
-    .from(applications)
-    .innerJoin(jobs, eq(jobs.id, applications.jobId))
-    .innerJoin(companies, eq(companies.id, jobs.companyId))
-    .where(and(eq(applications.id, appId), eq(applications.userId, userId)));
-  const app = row?.app;
-  if (!app || app.status !== "needs_input" || !app.content) throw new Error("application is not waiting for input");
-  const asked = new Map((app.content.unanswered ?? []).map((u) => [u.id, u.label]));
-  const spec = app.formSpec ?? { fields: [], hasCoverLetter: false, hash: "" };
-  const fields = new Map(spec.fields.map((f) => [f.id, f]));
-  for (const [id, a] of Object.entries(answers)) {
-    if (!asked.has(id)) throw new Error(`field ${id} was not asked`);
-    const opts = fields.get(id)?.options;
-    if (!a.trim() || (opts?.length && !opts.includes(a))) throw new Error(`invalid answer for ${id}`);
-  }
-  const { unanswered: _u, ...content } = app.content;
-  const keyed = Object.fromEntries(Object.entries(answers).map(([id, a]) => [normaliseQuestion(asked.get(id)!), a]));
-  const userAnswers = { ...content.userAnswers, ...keyed };
-  if (!(await transition(appId, ["needs_input"], "preparing", { content: { ...content, userAnswers }, inputExpiresAt: null }))) {
-    throw new Error("application is not waiting for input");
-  }
-  // Consent and the adapter's own fields (contact, CV) stay with this application: never reused for other employers.
-  const auto = new Set(defaults.adapterFor(row.kind)?.autoFilledIds(spec) ?? []);
-  for (const [id, answer] of Object.entries(answers)) {
-    const f = fields.get(id);
-    if (auto.has(id) || (f && isConsentField(f))) continue;
-    const questionKey = normaliseQuestion(asked.get(id)!);
-    await db()
-      .insert(savedAnswers)
-      .values({ userId: app.userId, questionKey, answer })
-      .onConflictDoUpdate({ target: [savedAnswers.userId, savedAnswers.questionKey], set: { answer, updatedAt: new Date() } });
   }
 }

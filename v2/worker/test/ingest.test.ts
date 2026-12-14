@@ -62,6 +62,16 @@ describe("addJobFromUrl", () => {
     expect(r).toHaveProperty("jobId");
     expect(await db().select().from(companies)).toHaveLength(1);
   });
+  it("stores the form URL, not the posting page, for pasted Lever and Ashby links", async () => {
+    const lv = JSON.parse(fixture("lever"))[0];
+    const a = await addJobFromUrl(lv.hostedUrl, feedOf(3));
+    if (!("jobId" in a)) throw new Error("not added");
+    expect((await db().select().from(jobs).where(eq(jobs.id, a.jobId)))[0].url).toBe(`${lv.hostedUrl}/apply`);
+    const ab = JSON.parse(fixture("ashby")).jobs[0];
+    const b = await addJobFromUrl(ab.jobUrl, (async () => new Response(fixture("ashby"))) as unknown as typeof fetch);
+    if (!("jobId" in b)) throw new Error("not added");
+    expect((await db().select().from(jobs).where(eq(jobs.id, b.jobId)))[0].url).toBe(`${ab.jobUrl}/application`);
+  });
   it("reports unsupported and not_found", async () => {
     expect(await addJobFromUrl("https://linkedin.com/jobs/1", feedOf(3))).toEqual({ error: "unsupported" });
     expect(await addJobFromUrl("https://jobs.lever.co/acme/nope", feedOf(3))).toEqual({ error: "not_found" });

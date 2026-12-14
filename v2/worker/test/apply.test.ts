@@ -8,7 +8,8 @@ import type { Adapter, SubmitResult } from "../src/adapters/types.ts";
 import { MissingAnswer } from "../src/adapters/common.ts";
 import { setLlm, type Llm } from "../src/llm.ts";
 import { isAllowedApplyUrl } from "../src/feeds/url.ts";
-import { closeBrowser, storeFile } from "../src/render.ts";
+import { closeBrowser, readFile, storeFile } from "../src/render.ts";
+import { extractText } from "../src/profile.ts";
 
 afterEach(() => { setLlm(null); vi.useRealTimers(); });
 afterAll(closeBrowser);
@@ -345,6 +346,19 @@ describe("apply state machine", () => {
     await runSubmit(app, deps(ad, { closed: true }));
     expect(await get(app.id)).toMatchObject({ status: "skipped", reason: "closed" });
     expect(ad.submits).toBe(0);
+  });
+
+  it("a CV edited at review (no PDF key) is rendered from the edited text before submitting", async () => {
+    const q = await queued();
+    const cvText = q.content!.cvText.replace("Built APIs", "Built fast APIs");
+    await db().update(applications).set({ cvPdfKey: null, content: { ...q.content!, cvText } }).where(eq(applications.id, q.id));
+    const ad = fakeAdapter();
+    await runSubmit(await get(q.id), deps(ad));
+    const done = await get(q.id);
+    expect(done).toMatchObject({ status: "submitted", cvPdfKey: `cv/${q.id}.pdf` });
+    const pdf = await readFile(done.cvPdfKey!);
+    expect(pdf.subarray(0, 4).toString()).toBe("%PDF");
+    expect((await extractText(pdf, "application/pdf")).replace(/\s+/g, " ")).toContain("Built fast APIs");
   });
 
   it("stale preparation is redone", async () => {
