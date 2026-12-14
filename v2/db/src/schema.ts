@@ -160,7 +160,7 @@ export const matches = pgTable(
       .notNull()
       .references(() => jobs.id, { onDelete: "cascade" }),
     score: integer("score").notNull(),
-    rationale: text("rationale"),
+    reason: text("reason"),
     state: matchState("state").notNull().default("new"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

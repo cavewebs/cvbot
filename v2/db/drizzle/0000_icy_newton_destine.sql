@@ -70,7 +70,7 @@ CREATE TABLE "matches" (
 	"user_id" uuid NOT NULL,
 	"job_id" uuid NOT NULL,
 	"score" integer NOT NULL,
-	"rationale" text,
+	"reason" text,
 	"state" "match_state" DEFAULT 'new' NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,

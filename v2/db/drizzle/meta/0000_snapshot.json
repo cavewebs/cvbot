@@ -1,5 +1,5 @@
 {
-  "id": "bd44c926-0066-4f0b-88b0-b902168fb46a",
+  "id": "fc9f7e9b-47d5-489d-8fe4-3e1c2d64763c",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -485,8 +485,8 @@
           "primaryKey": false,
           "notNull": true
         },
-        "rationale": {
-          "name": "rationale",
+        "reason": {
+          "name": "reason",
           "type": "text",
           "primaryKey": false,
           "notNull": false
