@@ -6,7 +6,7 @@ export { readFile, storeFile } from "./storage.ts";
 
 let browser: Promise<Browser> | undefined;
 export const getBrowser = () =>
-  (browser ??= chromium.launch({ headless: true }).then(
+  (browser ??= chromium.launch({ headless: true, chromiumSandbox: process.env.CHROMIUM_SANDBOX === "1" }).then(
     (b) => { b.on("disconnected", () => { browser = undefined; }); return b; },
     (e) => { browser = undefined; throw e; },
   ));

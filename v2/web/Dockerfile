@@ -20,8 +20,11 @@ FROM node:22-bookworm-slim
 RUN npm install -g pnpm@11.25.0
 WORKDIR /app
 # Whole workspace, dev deps included: the pre-deploy step runs drizzle-kit migrate from db/.
-COPY --from=build /app /app
+COPY --from=build --chown=node:node /app /app
+# Tests and e2e are not needed at runtime.
+RUN rm -rf /app/worker/test /app/web/test /app/web/e2e
 ENV NODE_ENV=production PORT=3000
 EXPOSE 3000
+USER node
 WORKDIR /app/web
 CMD ["pnpm", "exec", "next", "start", "-H", "0.0.0.0"]

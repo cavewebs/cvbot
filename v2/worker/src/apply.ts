@@ -45,7 +45,7 @@ export type ApplyDeps = {
 let applyBrowser: Promise<Browser> | undefined;
 export const getApplyBrowser = () =>
   // The WebRTC flag keeps the live view's UDP inside its egress proxy (Task 15, R35).
-  (applyBrowser ??= chromium.launch({ headless: false, args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"] }).then(
+  (applyBrowser ??= chromium.launch({ headless: false, chromiumSandbox: process.env.CHROMIUM_SANDBOX === "1", args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"] }).then(
     (b) => { b.on("disconnected", () => { applyBrowser = undefined; }); return b; },
     (e) => { applyBrowser = undefined; throw e; },
   ));

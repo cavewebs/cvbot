@@ -14,6 +14,9 @@ RUN pnpm install --frozen-lockfile --filter "@cvbot/worker..."
 COPY db db
 COPY worker worker
 RUN pnpm --dir worker exec playwright install --with-deps chromium
-ENV NODE_ENV=production DISPLAY=:99 LIVE_VIEW_PORT=8081
+# Non-root with Chromium's sandbox on (apply.ts/render.ts read CHROMIUM_SANDBOX; Playwright adds --no-sandbox otherwise).
+RUN mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix && chown -R pwuser:pwuser /app
+ENV NODE_ENV=production DISPLAY=:99 LIVE_VIEW_PORT=8081 CHROMIUM_SANDBOX=1
+USER pwuser
 EXPOSE 8081
 ENTRYPOINT ["/app/worker/entrypoint.sh"]

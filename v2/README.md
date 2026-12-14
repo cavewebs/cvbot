@@ -21,6 +21,7 @@ Real values only in `.env` (gitignored) or Railway. `.env.example` lists them al
 | `ANTHROPIC_API_KEY` | | yes | |
 | `LIVE_VIEW_PORT` | | yes | default `8081` |
 | `APPLY_MODE` | | yes | see below |
+| `CHROMIUM_SANDBOX` | | yes | `1` in the worker image (Chromium sandbox on, R38); unset in tests |
 | `CVBOT_PG_PORT`, `TEST_DATABASE_URL` | | | local dev and tests only |
 
 `LIVE_VIEW_SECRET` is not used (the tap token in the URL is the credential).
@@ -52,7 +53,7 @@ pnpm typecheck
 pnpm --filter @cvbot/web e2e    # browser e2e (starts next dev)
 ```
 
-Inside the worker image: `docker run --rm --network <net> --entrypoint sh -e TEST_DATABASE_URL=... cvbot-worker -c 'Xvfb :99 & cd /app && pnpm exec vitest run'` (db + worker projects; web is not installed in that image).
+Inside the worker image (runs as `pwuser`; pass `-e CHROMIUM_SANDBOX=0` since the default Docker seccomp profile blocks the sandbox): `docker run --rm --network <net> --entrypoint sh -e TEST_DATABASE_URL=... cvbot-worker -c 'Xvfb :99 & cd /app && pnpm exec vitest run'` (db + worker projects; web is not installed in that image).
 
 ## Deploy to Railway (steps for Tim)
 
@@ -64,6 +65,10 @@ Nothing here has been created or deployed yet. The repo root is the old PHP app,
 4. Variables, per the table above. Use reference variables for `DATABASE_URL` (`${{Postgres.DATABASE_URL}}`) and the bucket. Give **web** and **worker** public domains. Set `PUBLIC_URL` to web's domain on both, and `NEXT_PUBLIC_LIVE_VIEW_URL` on web to `wss://<worker domain>`. Worker domain target port: `8081`. Leave `APPLY_MODE` unset.
 5. Deploy web first (its pre-deploy command runs the migrations), then worker.
 6. Smoke test (brief Step 3): sign in with an allowlisted email, upload a CV, wait one scoring cycle, prepare one application in review mode with `APPLY_MODE` unset: it must end `skipped` / `dry-run` with a screenshot.
+
+### Chromium sandbox (R38): live mode blocked until verified on Railway
+
+The worker image runs as `pwuser` (not root) and launches the apply and PDF browsers with `chromiumSandbox: true` (`CHROMIUM_SANDBOX=1`); Playwright otherwise adds `--no-sandbox`. **Status: the sandbox does not start on Docker Desktop with Docker's default seccomp profile** (`No usable sandbox!`, because user namespaces are blocked). It starts with seccomp relaxed (diagnostic only, `seccomp=unconfined`), so the cause is the seccomp filter. The narrow fix is a seccomp profile that adds user-namespace creation to Docker's default, such as Playwright's documented `seccomp_profile.json` (`docker run --security-opt seccomp=<file>`); `--cap-add SYS_ADMIN` also works but is broader and is not recommended. Railway does not expose docker run flags, so **whether the sandbox starts on Railway is unverified**. If the worker fails to launch Chromium there, that is visible at the first dry run. Tim then decides knowingly (setting `CHROMIUM_SANDBOX=0` runs Chromium without its sandbox, as a non-root user). Do not set `APPLY_MODE=live` until this is verified on Railway or accepted.
 
 ### Graceful shutdown
 
@@ -81,6 +86,6 @@ The tap token is in the WebSocket path (`/tap/<token>/ws`). Railway's docs say H
 
 ## Images
 
-`worker/Dockerfile`: `mcr.microsoft.com/playwright:v1.66.0-noble` (must match `playwright` in `worker/package.json`), plus Xvfb, fonts-liberation, fonts-noto, Playwright Chromium. `worker/entrypoint.sh` starts Xvfb on `DISPLAY=:99`, then `exec`s `node --import tsx src/main.ts` (tsx, because node's built-in TypeScript stripping rejects `tailor.ts`) so node is PID 1 and gets SIGTERM.
+`worker/Dockerfile`: `mcr.microsoft.com/playwright:v1.66.0-noble` (must match `playwright` in `worker/package.json`), plus Xvfb, fonts-liberation, fonts-noto, Playwright Chromium. `worker/entrypoint.sh` (as `pwuser`) starts Xvfb on `DISPLAY=:99`, then `exec`s `node --import tsx src/main.ts` (tsx, because node's built-in TypeScript stripping rejects `tailor.ts`) so node is PID 1 and gets SIGTERM.
 
 `web/Dockerfile`: multi-stage, `next build` then `next start` (never `next dev`). The runtime stage keeps the whole workspace including dev dependencies so the pre-deploy step can run `drizzle-kit migrate`; `pdf-parse` stays in `serverExternalPackages`.

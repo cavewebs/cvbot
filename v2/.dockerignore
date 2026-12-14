@@ -3,10 +3,10 @@
 **/test-results
 **/playwright-report
 **/*.tsbuildinfo
-.data
-.env
-.env.*
-!.env.example
+**/.data
+**/.env
+**/.env.*
+!**/.env.example
 .git
 .impeccable
 web/AGENTS.md
