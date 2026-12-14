@@ -19,14 +19,16 @@ export const normaliseQuestion = (label: string): string =>
 // shortcut: deterministic text checks only. Headers, education and certifications are printed from the profile
 // (render), so the guard covers the model-written prose: (a) every 19xx/20xx year must be in the profile (a cover
 // letter may also use the current and next year; job-posting years are NOT allowed, as that text is untrusted),
-// (b) a capitalised name after "at", "joined" or "@" must equal, start with or be the leading words of a profile employer or
+// (b) a capitalised name after "at", "joined" or "@" (punctuation between allowed: "at (Google)") must equal, start with or be the leading words of a profile employer or
 // institution (word boundaries, case-insensitive), or the whole phrase must appear in the profile text, so "worked at Google" fails; "with"/"for"/"to" are not triggers, so a prose
 // employer introduced by them is not caught, (c) section
 // headings in prose are rejected. Invented employers or skills phrased without such a preposition are not caught,
 // and the cover letter gets no name check (it must name the hiring company, which we do not hold). Upgrade to a
 // second verifier call if prose invention shows up.
 const YEAR = /\b(?:19|20)\d{2}\b/g;
-const NAME_AFTER = /(?:\b(?:[Aa]t|[Jj]oined)\s+|@)((?:[A-Z][\w&.'-]*)(?:\s+[A-Z][\w&.'-]*)*)/g;
+// Opening brackets, quotes, colons and dashes may sit between the trigger and the name; a full stop or comma may not
+// (it ends the phrase: "good at. Python" is not an employer).
+const NAME_AFTER = /(?:\b(?:[Aa]t|[Jj]oined)\b|@)[\s:("'“‘[–—-]*((?:[A-Z][\w&.'-]*)(?:\s+[A-Z][\w&.'-]*)*)/g;
 const SECTION_WORD = /\b(?:EXPERIENCE|EDUCATION|CERTIFICATIONS|SKILLS)\b/;
 const strings = (v: unknown): string[] =>
   typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(strings) : [];
@@ -166,10 +168,14 @@ const AUTH = /authori[sz]ed to work|work authori[sz]ation|right to work|legally 
 const SPONSOR = /sponsor/i;
 // R19/R20: a choice field asking for consent/attestation is the user's call: standing answers only, never saved
 // answers (keyed by question text, so they'd carry consent from one employer to the next) and never the LLM.
-const CONSENT = /\b(agree\w*|consent\w*|accept\w*|acknowledg\w*|certif\w*|attest\w*|confirm\w*|declar\w*|privacy|gdpr|retain|retention|data protection|terms\b)/i;
+const CONSENT = /\b(agree\w*|consent\w*|accept\w*|acknowledg\w*|certif\w*|attest\w*|confirm\w*|declar\w*|privacy|gdpr|retain|retention|data protection|terms\b|read and understood|i have read)/i;
+// A text field that is a signature: typing the user's name there signs something in their name.
+const SIGNATURE = /\bsign(?:ature|ed)?\b|type your (?:full )?name/i;
 const CHOICE = new Set<FormField["type"]>(["select", "multiselect", "radio", "checkbox"]);
-/** A choice field asking for consent/attestation: the user's call, per application. */
-export const isConsentField = (f: FormField): boolean => CHOICE.has(f.type) && CONSENT.test([f.label, ...(f.options ?? [])].join(" "));
+const isText = (f: FormField) => f.type === "text" || f.type === "textarea";
+/** A field asking for consent, attestation or a signature: the user's call, per application. */
+export const isConsentField = (f: FormField): boolean =>
+  CHOICE.has(f.type) ? CONSENT.test([f.label, ...(f.options ?? [])].join(" ")) : isText(f) && (CONSENT.test(f.label) || SIGNATURE.test(f.label));
 const SENSITIVE = /authori[sz]|citizen|visa|sponsor|employ(?:ment)? eligib|right to work|legally|work permit|eligible to work|relocat|salary|compensation|notice|start date|available to start|availability|when can you start|how soon|\bstart\b/i;
 
 // R23: link fields are answered only from profile.links, matched by kind; never the LLM (it could invent a URL).
@@ -178,7 +184,7 @@ const PLATFORM = /linked\s?in|git\s?hub/i;
 const LINK_KINDS = [/linked\s?in/i, /git\s?hub/i, /portfolio/i, /website|web site|personal site|homepage|blog/i];
 /** Says it wants a link, or is a short label naming a platform ("GitHub"); "How did you hear about us (LinkedIn)?" is not. */
 const isLinkField = (f: FormField) =>
-  (f.type === "text" || f.type === "textarea") &&
+  isText(f) &&
   (LINK.test(f.label) || (PLATFORM.test(f.label) && f.label.trim().split(/\s+/).length <= 4));
 /** The profile link of the kind the label asks for; a bare "URL"/"link" names no kind, so it gets none. */
 const profileLink = (f: FormField, links: Profile["links"]): string | undefined => {
@@ -264,7 +270,8 @@ async function askLlm(profile: Profile, job: Job, fields: FormField[]): Promise<
       a && ev.length >= 12 && ev.split(" ").length >= 2 && profileText.includes(ev) &&
       (a.match(/\d+/g) ?? []).every((n) => new RegExp(`(?<!\\d)${n}(?!\\d)`).test(ev)) && // numbers and years must be quoted too
       (!(QUAL_Q.test(f.label) && /^(?:yes|no)\b/i.test(a)) || quals.some((q) => ev.includes(q)));
-    if (ok && !foreignUrls(a, profileText).length) out.set(f.id, a);
+    // Free text gets the tailoring guard too: no employer or year the profile doesn't have.
+    if (ok && !foreignUrls(a, profileText).length && !(isText(f) && guardTailoring(profile, a).length)) out.set(f.id, a);
   }
   return out;
 }
@@ -280,13 +287,17 @@ export async function prepareContent(
   const unanswered: FormField[] = [];
   const toAsk: FormField[] = [];
   const savedMap = new Map(saved.map((s) => [s.questionKey, s.answer]));
+  // A saved answer keyed by question text fits only a wording that appears once ("Please specify" twice is two questions).
+  const wordings = form.fields.map((f) => normaliseQuestion(f.label));
+  const once = (f: FormField) => wordings.indexOf(normaliseQuestion(f.label)) === wordings.lastIndexOf(normaliseQuestion(f.label));
   for (const f of form.fields) {
     // Files: the adapter attaches only the CV, never anything an answer names (the caller drops auto-filled ids).
     // Consent/attestation checkboxes (R19): the user ticks these, never us or the LLM.
     // A choice field read without options (combobox loaded on demand or portalled) can't take a free-text answer.
+    // Consent or signature typed as text: only the user writes it, per application (no LLM, standing or saved answer).
     const noOptions = CHOICE.has(f.type) && f.type !== "checkbox" && !f.options?.length;
     const consent = isConsentField(f);
-    if (noOptions || f.type === "file" || (f.type === "checkbox" && ((f.options?.length ?? 0) <= 1 || consent))) {
+    if (noOptions || f.type === "file" || (consent && isText(f)) || (f.type === "checkbox" && ((f.options?.length ?? 0) <= 1 || consent))) {
       if (f.required) unanswered.push(f);
       continue;
     }
@@ -299,7 +310,7 @@ export async function prepareContent(
     const demo = demographicAnswer(f, standing);
     const a = demo
       ? demo.answer
-      : standingAnswer(f, standing) ?? (consent ? undefined : fit(f, savedMap.get(normaliseQuestion(f.label))));
+      : standingAnswer(f, standing) ?? (consent || !once(f) ? undefined : fit(f, savedMap.get(normaliseQuestion(f.label))));
     const neverLlm = demo || consent || f.type === "date" || SENSITIVE.test(f.label);
     if (a) answers[f.id] = a;
     else if (neverLlm) f.required && unanswered.push(f);

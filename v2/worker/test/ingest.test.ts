@@ -72,6 +72,19 @@ describe("addJobFromUrl", () => {
     if (!("jobId" in b)) throw new Error("not added");
     expect((await db().select().from(jobs).where(eq(jobs.id, b.jobId)))[0].url).toBe(`${ab.jobUrl}/application`);
   });
+  it("a pasted board name in other capitals resolves to the existing company and job (no second application)", async () => {
+    const co = await mkCompany(); // stored as "acme"
+    await ingestCompany(co.id, feedOf(3));
+    const id = JSON.parse(fixture("lever"))[0].id;
+    const r = await addJobFromUrl(`https://jobs.lever.co/Acme/${id}`, feedOf(3));
+    const [existing] = await db().select().from(jobs).where(eq(jobs.externalId, id));
+    expect(r).toEqual({ jobId: existing.id });
+    expect(await db().select().from(companies)).toHaveLength(1);
+    expect(await db().select().from(jobs)).toHaveLength(3);
+    // Any writer (seed included): the same board in other capitals is the same company.
+    await db().insert(companies).values({ name: "ACME", atsKind: "lever", boardSlug: "ACME" }).onConflictDoNothing();
+    expect(await db().select().from(companies)).toHaveLength(1);
+  });
   it("reports unsupported and not_found", async () => {
     expect(await addJobFromUrl("https://linkedin.com/jobs/1", feedOf(3))).toEqual({ error: "unsupported" });
     expect(await addJobFromUrl("https://jobs.lever.co/acme/nope", feedOf(3))).toEqual({ error: "not_found" });

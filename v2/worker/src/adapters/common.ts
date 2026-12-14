@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Locator, Page, Response } from "playwright";
-import type { FormField } from "@cvbot/db/src/types.ts";
+import type { FormField, FormSpec } from "@cvbot/db/src/types.ts";
 import type { FormState, SubmitOptions, SubmitResult } from "./types.ts";
 
 /** Live submits need both NODE_ENV=production and APPLY_MODE=live; anything else is dry-run. */
@@ -16,9 +16,20 @@ export class MissingAnswer extends Error {
   }
 }
 
-/** sha256 of the sorted id:type:required triples; labels and options don't count. */
+/** sha256 of the sorted id:type:required triples; labels and options don't count (formChanged compares those). */
 export const formHash = (fields: FormField[]): string =>
   createHash("sha256").update(fields.map((f) => `${f.id}:${f.type}:${f.required}`).sort().join("\n")).digest("hex");
+
+const wording = (f: FormField) => JSON.stringify([f.label.replace(/\s+/g, " ").trim().toLowerCase(), f.options ?? []]);
+/**
+ * True when the form on the page is not the one the content was prepared for: a different hash, or any field reworded
+ * or given other options under the same id (an answer, consent above all, is never filled into a question it wasn't for).
+ */
+export function formChanged(prepared: FormSpec, now: FormSpec): boolean {
+  if (prepared.hash !== now.hash) return true;
+  const before = new Map(prepared.fields.map((f) => [f.id, wording(f)]));
+  return now.fields.some((f) => before.get(f.id) !== wording(f));
+}
 
 // Detection only: we never interact with a challenge widget. Invisible reCAPTCHA's badge is not a challenge.
 const CHALLENGE_FRAME =
@@ -225,6 +236,10 @@ export async function fillField(scope: Locator, f: FormField, value: string, all
     if (f.type === "radio") {
       for (const b of await yesNoButtons(scope, f.id).all()) {
         if (clean(await b.innerText()) !== value) continue;
+        // A <button> without type=button submits its form: in a dry run that would send the application.
+        if (!(await b.evaluate((e: HTMLButtonElement) => e.type === "button"))) {
+          throw new Error(`${f.id}: refusing to click a choice button that is not type=button (it could submit the form)`);
+        }
         await b.click();
         if (await b.evaluate(isPressed)) return;
         throw new Error(`${f.id}: "${value}" did not stay selected`);
@@ -247,8 +262,9 @@ export async function formState(page: Page, form: Locator, confirmed: RegExp): P
 
 /**
  * Dry-run: returns without clicking. Live: refuses on a visible challenge (`error` is only for failures before the
- * click). After the click: `challenge`, `confirmed` (confirmation text AND the form gone, so text already on the
- * page can't confirm), otherwise `unconfirmed` — it may have gone through, so never retry it.
+ * click). After the click: `confirmed` (confirmation text AND the form gone, so text already on the page can't confirm)
+ * wins over everything; `challenge` only while the form still shows (a challenge beside a confirmation must not send it
+ * again from the live view); otherwise `unconfirmed` — it may have gone through, so never retry it.
  */
 export async function submitForm(
   page: Page,
@@ -277,11 +293,14 @@ export async function submitForm(
     ].map((p) => p.catch(() => {})),
   );
   await page.waitForLoadState("domcontentloaded").catch(() => {});
-  const done = async () => (await formState(page, form, confirmed)) === "confirmed";
-  if (await detectChallenge(page)) return { kind: "challenge" };
-  if (await done()) return { kind: "confirmed" };
-  // Give a late challenge a moment to show before settling on unconfirmed.
+  const settled = async (): Promise<SubmitResult | null> => {
+    const s = await formState(page, form, confirmed);
+    if (s === "confirmed") return { kind: "confirmed" };
+    return s === "form" && (await detectChallenge(page)) ? { kind: "challenge" } : null;
+  };
+  const first = await settled();
+  if (first) return first;
+  // Give a late challenge (or a late confirmation) a moment to show before settling on unconfirmed.
   await frame.waitFor({ state: "visible", timeout: 3_000 }).catch(() => {});
-  if (await detectChallenge(page)) return { kind: "challenge" };
-  return (await done()) ? { kind: "confirmed" } : { kind: "unconfirmed" };
+  return (await settled()) ?? { kind: "unconfirmed" };
 }

@@ -18,6 +18,8 @@ const pages: Record<string, [number, string]> = {
   "/closed": [200, "<html><body><h1>Sorry, but this job is no longer open.</h1></body></html>"],
   "/elsewhere": [200, "<html><body><p>Something happened.</p></body></html>"],
   "/again": [200, html("greenhouse")], // e.g. a server-side validation error re-renders the form
+  // The confirmation, with a (blocked, offsite) reCAPTCHA frame still showing beside it.
+  "/confirm-captcha": [200, html("greenhouse-confirm").replace("</main>", '<iframe src="https://www.google.com/recaptcha/api2/anchor?k=x" width="300" height="80"></iframe></main>')],
 };
 
 let server: Server;
@@ -282,6 +284,15 @@ describe("greenhouse adapter", () => {
     expect(posts).toEqual(["/again"]);
     expect(page.url()).toBe(`${origin}/again`);
     expect(await page.getByText("your application has been received").isVisible()).toBe(true);
+  }, 20_000);
+
+  it("a confirmation with a challenge frame beside it is confirmed, never a challenge (no second send)", async () => {
+    goLive();
+    await filled();
+    await page.evaluate(() => document.querySelector("form")!.setAttribute("action", "/confirm-captcha"));
+    expect(await greenhouse.submit(page, { timeoutMs: 5_000 })).toEqual({ kind: "confirmed" });
+    expect(await detectChallenge(page)).toBe(true);
+    expect(posts).toEqual(["/confirm-captcha"]);
   }, 20_000);
 
   it("a post-click page with neither marker is unconfirmed", async () => {

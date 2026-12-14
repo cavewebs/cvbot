@@ -73,6 +73,12 @@ describe("guardTailoring", () => {
       "on-call for Production incidents", "Delivered for Fortune 500 clients",
     ]) expect(guardTailoring(profile, x)).toEqual([]);
   });
+  it("punctuation between 'at' and the name does not hide it", () => {
+    for (const x of ["Worked at (Google) on search", "Worked at: Google", "Joined \"Google\" in sales", "@ (Google)"]) {
+      expect(guardTailoring(profile, x), x).toEqual(["Google"]);
+    }
+    expect(guardTailoring(profile, "Worked at (Acme Corp)")).toEqual([]);
+  });
   it("flags an invented year", () => {
     expect(guardTailoring(profile, "Led a team in 2031.")).toEqual(["2031"]);
   });
@@ -214,6 +220,17 @@ describe("evidence rule", () => {
       expect((await run(standing(), [q])).unanswered).toEqual([q]);
     }
   });
+  it("a free-text answer naming an employer or year not in the profile is dropped", async () => {
+    const t = field({ id: "t", label: "Tell us about your API work", type: "textarea" });
+    for (const answer of ["I built payment APIs used by 5 teams at Google", "I built payment APIs used by 5 teams in 2031"]) {
+      fake({ answers: { t: { answer, evidence: EV } } });
+      const r = await run(standing(), [t]);
+      expect(r.unanswered, answer).toEqual([t]);
+      expect(r.content.answers).toEqual({});
+    }
+    fake({ answers: { t: { answer: "I built payment APIs used by 5 teams at Acme Corp", evidence: EV } } });
+    expect((await run(standing(), [t])).content.answers.t).toBe("I built payment APIs used by 5 teams at Acme Corp");
+  });
   it("a qualification yes/no needs a qualification in the evidence", async () => {
     const m = field({ id: "m", label: "Do you have a Master's degree?" });
     fake({ answers: { m: { answer: "Yes", evidence: "Engineer since 2015." } } });
@@ -345,6 +362,28 @@ describe("standing answers (R13)", () => {
     const r = await run(standing(), [q]);
     expect(r.unanswered).toEqual([q]);
     expect(r.content.answers).toEqual({});
+    expect(f.answerCalls).toBe(0);
+  });
+  it.each([
+    "Type your full name as your electronic signature",
+    "Signature",
+    "Signed",
+    "Type your name to confirm",
+    "I have read the privacy notice (type your initials)",
+  ])("signature or consent text field %j is unanswered: never the LLM, standing or saved answers", async (label) => {
+    const f = fake({ answers: { q: { answer: "Jane Doe", evidence: "Jane Doe j@x.io" } } });
+    const q = field({ id: "q", label, type: "text" });
+    const s = standing({ other: { [normaliseQuestion(label)]: "Jane Doe" } });
+    const r = await run(s, [q], [{ questionKey: normaliseQuestion(label), answer: "Jane Doe" }]);
+    expect(r.unanswered).toEqual([q]);
+    expect(r.content.answers).toEqual({});
+    expect(f.answerCalls).toBe(0);
+  });
+  it("a 'read and understood' choice goes to the user, never the LLM", async () => {
+    const f = fake({ answers: { q: "Yes" } });
+    const q = field({ id: "q", label: "I have read and understood the role requirements", type: "radio", options: ["Yes", "No"] });
+    const r = await run(standing(), [q]);
+    expect(r.unanswered).toEqual([q]);
     expect(f.answerCalls).toBe(0);
   });
   it("a saved answer is never reused for a consent field", async () => {

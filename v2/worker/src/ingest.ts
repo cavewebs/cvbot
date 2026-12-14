@@ -59,12 +59,17 @@ export async function addJobFromUrl(
   }
   const job = feed.find((j) => j.externalId === p.externalId);
   if (!job) return { error: "not_found" };
-  const [co] = await db()
-    .insert(companies)
-    .values({ name: p.slug, atsKind: p.kind, boardSlug: p.slug })
-    .onConflictDoUpdate({ target: [companies.atsKind, companies.boardSlug], set: { boardSlug: p.slug } })
-    .returning({ id: companies.id });
-  return { jobId: (await upsertJob(co.id, job)).id };
+  // Board names are unique ignoring case (a pasted "Acme" is the feed's "acme"), so the job and its application are too.
+  const find = async () =>
+    (await db()
+      .select({ id: companies.id })
+      .from(companies)
+      .where(and(eq(companies.atsKind, p.kind), sql`lower(${companies.boardSlug}) = lower(${p.slug})`)))[0];
+  const co =
+    (await find()) ??
+    (await db().insert(companies).values({ name: p.slug, atsKind: p.kind, boardSlug: p.slug }).onConflictDoNothing().returning({ id: companies.id }))[0] ??
+    (await find()); // a concurrent insert won
+  return { jobId: (await upsertJob(co!.id, job)).id };
 }
 
 /** Idempotent: existing (kind, slug) rows are left alone. */

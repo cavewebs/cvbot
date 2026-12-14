@@ -92,6 +92,29 @@ describe("ashby adapter", () => {
     await expect(fillField(scope, f, "Yes", h.cvPath)).rejects.toThrow(/did not stay selected/);
   });
 
+  it("a Yes/No button without type=button (it would submit its form) is never clicked", async () => {
+    await h.page.goto(`${h.origin}/ashby`);
+    const f = (await ashby.readForm(h.page)).fields.find((x) => x.id === AUTH)!;
+    await h.page.evaluate((id) => {
+      const box = document.querySelector(`label[for="${id}"]`)!.parentElement!.querySelector("div")!;
+      for (const b of box.querySelectorAll("button")) b.removeAttribute("type"); // a <button> defaults to type=submit
+      const c = document.querySelector(".ashby-application-form-container")!;
+      const form = document.createElement("form");
+      form.setAttribute("action", "/reject");
+      form.setAttribute("method", "post");
+      c.replaceWith(form);
+      form.append(c);
+      const w = window as unknown as { yesNoClicks: number };
+      w.yesNoClicks = 0;
+      for (const b of box.querySelectorAll("button")) b.addEventListener("click", () => w.yesNoClicks++);
+    }, AUTH);
+    const counts = await watchSubmit(h.page, BUTTON);
+    await expect(fillField(h.page.locator(".ashby-application-form-container"), f, "Yes", h.cvPath)).rejects.toThrow(/type=button/);
+    expect(await h.page.evaluate(() => (window as unknown as { yesNoClicks: number }).yesNoClicks)).toBe(0);
+    expect((await counts()).submits).toBe(0);
+    expect(h.posts).toEqual([]);
+  });
+
   it("a consent-worded Yes/No question goes to the user, not the LLM", () => {
     expect(isConsentField({ id: AUTH, label: "Do you consent to our privacy policy?", type: "radio", options: ["Yes", "No"], required: true })).toBe(true);
   });

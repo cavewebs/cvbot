@@ -10,6 +10,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import type { AppContent, FormSpec, Profile, StandingAnswers } from "./types.ts";
@@ -91,6 +92,7 @@ export const verificationTokens = pgTable(
   (t) => [primaryKey({ columns: [t.identifier, t.token] })],
 );
 
+/** updated_at is written with the database's clock (web/lib/actions.ts), as preparedAt is read (worker apply.ts load). */
 export const profiles = pgTable("profiles", {
   userId: uuid("user_id")
     .primaryKey()
@@ -125,11 +127,12 @@ export const companies = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     name: text("name").notNull(),
     atsKind: atsKind("ats_kind").notNull(),
+    /** As the board writes it: the feed API is called with it. Unique ignoring case (a pasted "Acme" is "acme"). */
     boardSlug: text("board_slug").notNull(),
     lastFetchedAt: ts("last_fetched_at"),
     createdAt: createdAt(),
   },
-  (t) => [unique().on(t.atsKind, t.boardSlug)],
+  (t) => [uniqueIndex("companies_ats_kind_board_slug_lower_idx").on(t.atsKind, sql`lower(${t.boardSlug})`)],
 );
 
 export const jobs = pgTable(

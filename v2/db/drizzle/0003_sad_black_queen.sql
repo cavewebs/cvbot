@@ -1,0 +1,2 @@
+ALTER TABLE "companies" DROP CONSTRAINT "companies_ats_kind_board_slug_unique";--> statement-breakpoint
+CREATE UNIQUE INDEX "companies_ats_kind_board_slug_lower_idx" ON "companies" USING btree ("ats_kind",lower("board_slug"));
