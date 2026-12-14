@@ -57,6 +57,16 @@ describe("guardTailoring", () => {
     const meta = { ...profile, skills: ["metadata"] };
     expect(guardTailoring(meta, "Worked at Meta")).toEqual(["Meta"]);
   });
+  it("accepts a short form of the candidate's own employer", () => {
+    expect(guardTailoring(profile, "At Acme, I led the platform team")).toEqual([]);
+    expect(guardTailoring(profile, "At Acme Bank, I led")).toEqual(["Acme Bank"]);
+  });
+  it("accepts a phrase copied from the profile, but not a different one", () => {
+    const talk = { ...profile, experience: [{ ...profile.experience[0], bullets: ["Spoke at KubeCon 2022"] }, profile.experience[1]] };
+    expect(guardTailoring(talk, "- Spoke at KubeCon 2022")).toEqual([]);
+    expect(guardTailoring(talk, "Worked at Google")).toEqual(["Google"]);
+    expect(guardTailoring({ ...profile, skills: ["joined metadata"] }, "Joined Meta")).toEqual(["Meta"]);
+  });
   it("does not flag honest prose", () => {
     for (const x of [
       "Partnered with Product and Design teams", "worked with Engineering leadership", "Collaborated with Data Science on models",

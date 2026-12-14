@@ -19,8 +19,8 @@ export const normaliseQuestion = (label: string): string =>
 // shortcut: deterministic text checks only. Headers, education and certifications are printed from the profile
 // (render), so the guard covers the model-written prose: (a) every 19xx/20xx year must be in the profile (a cover
 // letter may also use the current and next year; job-posting years are NOT allowed, as that text is untrusted),
-// (b) a capitalised name after "at", "joined" or "@" must equal or start with a profile employer or institution
-// (word boundaries, case-insensitive), so "worked at Google" fails; "with"/"for"/"to" are not triggers, so a prose
+// (b) a capitalised name after "at", "joined" or "@" must equal, start with or be the leading words of a profile employer or
+// institution (word boundaries, case-insensitive), or the whole phrase must appear in the profile text, so "worked at Google" fails; "with"/"for"/"to" are not triggers, so a prose
 // employer introduced by them is not caught, (c) section
 // headings in prose are rejected. Invented employers or skills phrased without such a preposition are not caught,
 // and the cover letter gets no name check (it must name the hiring company, which we do not hold). Upgrade to a
@@ -45,7 +45,9 @@ export function guardTailoring(profile: Profile, text: string, letter = false): 
     for (const m of text.matchAll(NAME_AFTER)) {
       const name = m[1].replace(/[.'-]+$/, "");
       const n = norm(name); // an employer/institution must equal the name or lead it, on word boundaries
-      if (!orgs.some((o) => n === o || n.startsWith(o + " "))) bad.add(name);
+      // a short form of an employer ("At Acme" for "Acme Corp") passes, and so does a phrase copied whole from the profile
+      const phrase = norm(m[0]).replace(/[.'-]+$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (!orgs.some((o) => n === o || n.startsWith(o + " ") || o.startsWith(n + " ")) && !new RegExp(`(?<!\\w)${phrase}(?!\\w)`).test(all)) bad.add(name);
     }
   }
   return [...bad];
