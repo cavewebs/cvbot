@@ -143,6 +143,7 @@ const DEMOGRAPHIC: [RegExp, DemoKey][] = [
 // R13: these are answered from standing data exactly or not at all; the LLM never sees them.
 const AUTH = /authori[sz]ed to work|work authori[sz]ation|right to work|legally (?:permitted|entitled) to work|eligible to work|work permit/i;
 const SPONSOR = /sponsor/i;
+const CONSENT = /agree|consent|acknowledg|certif|attest|confirm|privacy|terms/i;
 const SENSITIVE = /authori[sz]|citizen|visa|sponsor|employ(?:ment)? eligib|right to work|legally|work permit|eligible to work|relocat|salary|compensation|notice|start date|available to start|availability|when can you start|how soon|\bstart\b/i;
 
 /** The option exactly (or case-insensitively) equal to `a`; undefined if the field has options and none match. */
@@ -240,8 +241,9 @@ export async function prepareContent(
   const toAsk: FormField[] = [];
   const savedMap = new Map(saved.map((s) => [s.questionKey, s.answer]));
   for (const f of form.fields) {
-    if (f.type === "file") continue; // documents are attached by the adapter
-    if (f.type === "checkbox" && !f.options?.length) { // consent/attestation: the user ticks these, never us
+    // Files: the adapter attaches only the CV, never anything an answer names (the caller drops auto-filled ids).
+    // Consent/attestation checkboxes (R19): the user ticks these, never us or the LLM.
+    if (f.type === "file" || (f.type === "checkbox" && ((f.options?.length ?? 0) <= 1 || CONSENT.test([f.label, ...(f.options ?? [])].join(" "))))) {
       if (f.required) unanswered.push(f);
       continue;
     }

@@ -8,12 +8,17 @@ export type SubmitResult =
   | { kind: "confirmed" }
   | { kind: "challenge" }
   | { kind: "closed" }
-  | { kind: "error"; message: string }
+  | { kind: "error"; message: string } // failed before the submit click: safe to retry
+  | { kind: "unconfirmed" } // clicked, but no confirmation seen: it may have gone through, never auto-retry
   | { kind: "dry_run" };
+
+export type SubmitOptions = { timeoutMs?: number }; // wait after the click; default 30 s
 
 export interface Adapter {
   kind: AtsKind;
   readForm(page: Page): Promise<FormSpec>;
   fill(page: Page, spec: FormSpec, content: AppContent, profile: Profile, cvPath: string): Promise<void>;
-  submit(page: Page): Promise<SubmitResult>;
+  submit(page: Page, opts?: SubmitOptions): Promise<SubmitResult>;
+  /** Ids in `spec` the adapter fills itself (contact, CV, cover letter): not for tailoring to answer. */
+  autoFilledIds(spec: FormSpec): string[];
 }

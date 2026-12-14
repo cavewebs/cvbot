@@ -308,6 +308,26 @@ describe("standing answers (R13)", () => {
     expect((await run(standing({ workAuthorization: "British citizen" }), [q])).unanswered).toEqual([q]);
     expect(f.answerCalls).toBe(0);
   });
+  it("one-option consent fieldset is unanswered, never the LLM (R19)", async () => {
+    const f = fake({ answers: { gdpr: "I agree to the privacy notice", multi: "Python" } });
+    const gdpr = field({ id: "gdpr", label: "Privacy notice", type: "checkbox", options: ["I agree to the privacy notice"] });
+    const terms = field({ id: "terms", label: "Please read", type: "checkbox", options: ["I accept the terms", "Send me news"] });
+    const multi = field({ id: "multi", label: "Languages", type: "checkbox", options: ["Python", "Go"] });
+    const r = await run(standing(), [gdpr, terms, multi]);
+    expect(r.unanswered).toEqual([gdpr, terms]);
+    expect(f.lastAnswerPrompt).not.toContain("privacy");
+    expect(f.lastAnswerPrompt).not.toContain("terms");
+    expect(r.content.answers).toEqual({ multi: "Python" });
+  });
+  it("file fields never reach the LLM; required ones are unanswered", async () => {
+    const f = fake({ answers: { doc: "/etc/passwd" } });
+    const doc = field({ id: "doc", label: "Portfolio", type: "file" });
+    const opt = field({ id: "opt", label: "Other document", type: "file", required: false });
+    const r = await run(standing(), [doc, opt]);
+    expect(r.unanswered).toEqual([doc]);
+    expect(r.content.answers).toEqual({});
+    expect(f.answerCalls).toBe(0);
+  });
   it("'company name' does not pull in contact details", async () => {
     const f = fake({ answers: { q: null } });
     await run(standing(), [field({ id: "q", label: "Current company name" })]);

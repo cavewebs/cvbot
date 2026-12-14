@@ -7,14 +7,15 @@
 <head><meta charset="utf-8"><title>Job Application for Backend Engineer at Stripe</title></head>
 <body>
 <main class="main">
-  <div class="job__title"><h1 class="section-header">Backend Engineer</h1><p>Dublin</p></div>
+  <div class="job__title"><h1 class="section-header">Backend Engineer</h1><p>Dublin</p>
+    <div class="job__description body"><p>Once your application has been received, a recruiter will review it within two weeks.</p></div></div>
   <div class="application--container">
     <div class="application--header"><h2 class="section-header">Apply for this job</h2>
       <p class="body body__secondary">* indicates a required field</p></div>
     <form method="post" action="/confirm" id="application-form" class="application--form" enctype="multipart/form-data">
       <div class="application--questions">
         <div class="field-wrapper"><label id="first_name-label" for="first_name" class="label label">First Name<span aria-hidden="true">*</span></label>
-          <input id="first_name" name="job_application[first_name]" class="input input__single-line" aria-required="true" type="text" maxlength="255" autocomplete="given-name" value=""></div>
+          <input id="first_name" name="job_application[first_name]" class="input input__single-line" aria-required="true" required type="text" maxlength="255" autocomplete="given-name" value=""></div>
         <div class="field-wrapper"><label id="last_name-label" for="last_name" class="label label">Last Name<span aria-hidden="true">*</span></label>
           <input id="last_name" name="job_application[last_name]" class="input input__single-line" aria-required="true" type="text" maxlength="255" autocomplete="family-name" value=""></div>
         <div class="field-wrapper"><label id="email-label" for="email" class="label label">Email<span aria-hidden="true">*</span></label>
@@ -27,7 +28,11 @@
           <label class="visually-hidden" for="resume">Attach</label>
           <input id="resume" name="job_application[resume]" type="file" accept=".pdf,.doc,.docx,.txt,.rtf">
           <p class="file-upload__filetypes">Accepted file types: pdf, doc, docx, txt, rtf</p></div></div>
-        <div class="field-wrapper"><label id="cover_letter_text-label" for="cover_letter_text" class="label label">Cover Letter</label>
+        <div class="field-wrapper"><div role="group" aria-labelledby="upload-label-cover_letter" aria-required="false" class="file-upload">
+          <div id="upload-label-cover_letter" class="label upload-label">Cover Letter</div>
+          <label class="visually-hidden" for="cover_letter">Attach</label>
+          <input id="cover_letter" name="job_application[cover_letter]" type="file" accept=".pdf,.doc,.docx,.txt,.rtf"></div></div>
+        <div class="field-wrapper"><label id="cover_letter_text-label" for="cover_letter_text" class="label label">Cover Letter (text)</label>
           <textarea id="cover_letter_text" name="job_application[cover_letter_text]" class="input input__multi-line" rows="5"></textarea></div>
 
         <div class="field-wrapper"><label id="question_70262900-label" for="question_70262900" class="label select__label">Please select the country where you currently reside.<span aria-hidden="true">*</span></label>
@@ -36,6 +41,12 @@
         <div class="field-wrapper"><label id="question_70262903-label" for="question_70262903" class="label select__label">Will you require Stripe to sponsor you for a work permit now or in the future?<span aria-hidden="true">*</span></label>
           <select id="question_70262903" name="job_application[answers_attributes][1][boolean_value]" aria-required="true">
             <option value="">Select...</option><option value="1">Yes</option><option value="0">No</option></select></div>
+        <!-- job-boards.greenhouse.io style react-select combobox: typed text is discarded, only an option click sets the value. -->
+        <div class="field-wrapper"><label id="question_70262902-label" for="question_70262902" class="label select__label">Are you authorized to work in the location(s) you selected?<span aria-hidden="true">*</span></label>
+          <div class="select__control"><div class="select__value-container"><div class="select__single-value"></div>
+            <input id="question_70262902" class="select__input" role="combobox" type="text" autocomplete="off" aria-expanded="false" aria-haspopup="true" aria-labelledby="question_70262902-label" aria-required="true" value=""></div></div>
+          <div id="react-select-question_70262902-listbox" role="listbox" class="select__menu" hidden><div role="option" class="select__option">Yes</div><div role="option" class="select__option">No</div></div>
+          <input type="hidden" name="job_application[answers_attributes][5][boolean_value]" value=""></div>
         <div class="field-wrapper"><label id="question_70262906-label" for="question_70262906" class="label label">Who is your current or previous employer?<span aria-hidden="true">*</span></label>
           <input id="question_70262906" name="job_application[answers_attributes][2][text_value]" class="input input__single-line" aria-required="true" type="text" maxlength="255" value=""></div>
         <div class="field-wrapper"><label id="question_70262910-label" for="question_70262910" class="label label">Why do you want to work at Stripe?<span aria-hidden="true">*</span></label>
@@ -56,11 +67,33 @@
           <label><input type="radio" name="job_application[demographic_answers][][answer_options][][answer_option_id]" value="13"> I don't wish to answer</label>
         </fieldset>
       </div>
+      <fieldset id="data_compliance_gdpr" class="field-wrapper" aria-required="true">
+        <legend class="label">Privacy notice<span aria-hidden="true">*</span></legend>
+        <label><input type="checkbox" name="job_application[data_compliance][gdpr_processing_consent_given]" value="1"> I agree to the privacy notice</label>
+      </fieldset>
 
       <div class="application--submit"><button type="submit" class="btn btn--pill">Submit application</button></div>
       <div class="application--turnstile"></div>
     </form>
   </div>
 </main>
+<script>
+  // Minimal react-select stand-in (the live page's selects are not native <select>s).
+  for (const input of document.querySelectorAll("input[role=combobox]")) {
+    const wrap = input.closest(".field-wrapper");
+    const list = wrap.querySelector("[role=listbox]");
+    const shown = wrap.querySelector(".select__single-value");
+    const hidden = wrap.querySelector("input[type=hidden]");
+    const open = (o) => { list.hidden = !o; input.setAttribute("aria-expanded", String(o));
+      o ? input.setAttribute("aria-controls", list.id) : input.removeAttribute("aria-controls"); };
+    input.addEventListener("click", () => open(list.hidden));
+    input.addEventListener("keydown", (e) => { if (e.key === "Escape") open(false); });
+    input.addEventListener("blur", () => { input.value = ""; }); // typed text never becomes a value
+    for (const opt of list.querySelectorAll("[role=option]")) {
+      opt.addEventListener("mousedown", (e) => e.preventDefault());
+      opt.addEventListener("click", () => { hidden.value = shown.textContent = opt.textContent; input.value = ""; open(false); });
+    }
+  }
+</script>
 </body>
 </html>
