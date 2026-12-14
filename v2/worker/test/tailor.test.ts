@@ -413,3 +413,41 @@ describe("link fields (R23)", () => {
     expect((await prepareContent(p, standing(), [], job, form([q]))).content.answers.q).toBe("See acme.dev/payments.");
   });
 });
+
+describe("URL backstop, round 2", () => {
+  const site: Profile = { ...profile, links: [{ label: "LinkedIn", url: "https://www.linkedin.com/in/janedoe" }, { label: "Site", url: "https://janedoe.dev/work" }] };
+  const q = field({ id: "q", label: "Describe a project" });
+  const ask = async (answer: string, p = site) => {
+    fake({ answers: { q: { answer, evidence: "Built payment APIs used by 5 teams" } } });
+    return prepareContent(p, standing(), [], job, form([q]));
+  };
+  it("a bare domain not in the profile is unanswered", async () => {
+    expect((await ask("Read more at evil.dev")).unanswered).toEqual([q]);
+    expect((await ask("Built on linkedin.com", profile)).unanswered).toEqual([q]);
+  });
+  it("a truncated, extended or space-split profile URL is unanswered", async () => {
+    expect((await ask("linkedin.com/in/jane")).unanswered).toEqual([q]);
+    expect((await ask("linkedin.com/in/janedoe2")).unanswered).toEqual([q]);
+    expect((await ask("linkedin.com/ in/fake")).unanswered).toEqual([q]);
+    expect((await ask("See doe.dev/work")).unanswered).toEqual([q]);
+  });
+  it("the exact profile URL is kept", async () => {
+    expect((await ask("My work is at janedoe.dev/work.")).content.answers.q).toBe("My work is at janedoe.dev/work.");
+    expect((await ask("https://www.linkedin.com/in/janedoe")).content.answers.q).toBe("https://www.linkedin.com/in/janedoe");
+  });
+  it("a cover letter URL not in the profile is a violation", () => {
+    expect(guardTailoring(site, "See my work at janedoe.dev/work.", true)).toEqual([]);
+    expect(guardTailoring(site, "See my work at janedoe.dev/fake or acme.io.", true)).toEqual(["janedoe.dev/fake", "acme.io"]);
+  });
+  it("'how did you hear about us (e.g. LinkedIn)?' is not a link field", async () => {
+    const f = fake({ answers: { h: { answer: "Through a colleague", evidence: "Built payment APIs used by 5 teams" } } });
+    const h = field({ id: "h", label: "How did you hear about us (e.g. LinkedIn)?" });
+    const r = await prepareContent(site, standing(), [], job, form([h]));
+    expect(r.content.answers.h).toBe("Through a colleague");
+    expect(f.answerCalls).toBe(1);
+    const gh = field({ id: "gh", label: "LinkedIn" }); // short platform label is a link field
+    expect((await prepareContent(site, standing(), [], job, form([gh]))).content.answers.gh).toBe("https://www.linkedin.com/in/janedoe");
+    const blog = field({ id: "b", label: "Your blog", required: false });
+    expect((await prepareContent(site, standing(), [], job, form([blog]))).content.answers.b).toBeUndefined();
+  });
+});

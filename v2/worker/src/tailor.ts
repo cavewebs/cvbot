@@ -31,6 +31,18 @@ const SECTION_WORD = /\b(?:EXPERIENCE|EDUCATION|CERTIFICATIONS|SKILLS)\b/;
 const strings = (v: unknown): string[] =>
   typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(strings) : [];
 const norm = (x: string) => x.toLowerCase().replace(/\s+/g, " ").trim();
+const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// URL backstop (R23): a URL-like token (scheme, www., or a bare domain, path optional) in model text must be copied
+// whole from the profile: bounded on both sides, so a truncated, extended or space-split URL fails. Over-matches
+// things like "Node.js"; that only sends a field to the user or fails a letter guard, the safe direction.
+const URLISH = /\bhttps?:\/\/\S+|\bwww\.\S+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b(?:\/\S*)?/gi;
+/** URL-like tokens in `text` that do not appear whole in `profileText`. */
+const foreignUrls = (text: string, profileText: string) =>
+  (text.match(URLISH) ?? [])
+    .map((u) => u.replace(/[.,;:!?)\]'"]+$/, ""))
+    // A "." after it may end a sentence in the profile; one followed by more URL characters extends it.
+    .filter((u) => !new RegExp(`(?<![\\w-])${escapeRe(u)}(?![\\w/-]|\\.[\\w/-])`, "i").test(profileText));
 
 export function guardTailoring(profile: Profile, text: string, letter = false): string[] {
   const all = norm(strings(profile).join("\n"));
@@ -40,6 +52,7 @@ export function guardTailoring(profile: Profile, text: string, letter = false): 
     known.add(String(y)).add(String(y + 1));
   }
   const bad = new Set((text.match(YEAR) ?? []).filter((y) => !known.has(y)));
+  if (letter) for (const u of foreignUrls(text, all)) bad.add(u);
   if (!letter) {
     const orgs = [...profile.experience.map((e) => e.employer), ...profile.education.map((e) => e.institution)].map(norm).filter(Boolean);
     for (const m of text.matchAll(NAME_AFTER)) {
@@ -152,18 +165,18 @@ export const isConsentField = (f: FormField): boolean => CHOICE.has(f.type) && C
 const SENSITIVE = /authori[sz]|citizen|visa|sponsor|employ(?:ment)? eligib|right to work|legally|work permit|eligible to work|relocat|salary|compensation|notice|start date|available to start|availability|when can you start|how soon|\bstart\b/i;
 
 // R23: link fields are answered only from profile.links, matched by kind; never the LLM (it could invent a URL).
-const LINK = /linked\s?in|git\s?hub|portfolio|website|web site|personal site|homepage|\burls?\b|\blinks?\b/i;
+const LINK = /\burls?\b|\blinks?\b|\bprofile\b|website|web site|personal site|homepage|portfolio|\bblog\b/i;
+const PLATFORM = /linked\s?in|git\s?hub/i;
 const LINK_KINDS = [/linked\s?in/i, /git\s?hub/i, /portfolio/i, /website|web site|personal site|homepage|blog/i];
-const isLinkField = (f: FormField) => (f.type === "text" || f.type === "textarea") && LINK.test(f.label);
+/** Says it wants a link, or is a short label naming a platform ("GitHub"); "How did you hear about us (LinkedIn)?" is not. */
+const isLinkField = (f: FormField) =>
+  (f.type === "text" || f.type === "textarea") &&
+  (LINK.test(f.label) || (PLATFORM.test(f.label) && f.label.trim().split(/\s+/).length <= 4));
 /** The profile link of the kind the label asks for; a bare "URL"/"link" names no kind, so it gets none. */
 const profileLink = (f: FormField, links: Profile["links"]): string | undefined => {
   const kind = LINK_KINDS.find((re) => re.test(f.label));
   return kind && links.find((l) => kind.test(`${l.label} ${l.url}`))?.url;
 };
-// Backstop: a URL-like token in an LLM answer must be copied from the profile.
-const URLISH = /\bhttps?:\/\/\S+|\bwww\.\S+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\/\S*/gi;
-const urlsFromProfile = (a: string, profileText: string) =>
-  (a.match(URLISH) ?? []).every((u) => profileText.includes(u.replace(/[.,;:!?)\]]+$/, "").toLowerCase()));
 
 /** The option exactly (or case-insensitively) equal to `a`; undefined if the field has options and none match. */
 function fit(f: FormField, a: string | null | undefined): string | undefined {
@@ -243,7 +256,7 @@ async function askLlm(profile: Profile, job: Job, fields: FormField[]): Promise<
       a && ev.length >= 12 && ev.split(" ").length >= 2 && profileText.includes(ev) &&
       (a.match(/\d+/g) ?? []).every((n) => new RegExp(`(?<!\\d)${n}(?!\\d)`).test(ev)) && // numbers and years must be quoted too
       (!(QUAL_Q.test(f.label) && /^(?:yes|no)\b/i.test(a)) || quals.some((q) => ev.includes(q)));
-    if (ok && urlsFromProfile(a, profileText)) out.set(f.id, a);
+    if (ok && !foreignUrls(a, profileText).length) out.set(f.id, a);
   }
   return out;
 }
