@@ -4,8 +4,8 @@ import { db, closeDb } from "../src/client.ts";
 
 // Tests always use the test database, never DATABASE_URL.
 process.env.DATABASE_URL =
-  process.env.TEST_DATABASE_URL ?? "postgres://postgres:postgres@localhost:5433/cvbot_test";
-
+  process.env.TEST_DATABASE_URL ??
+  `postgres://postgres:postgres@localhost:${process.env.CVBOT_PG_PORT ?? 5433}/cvbot_test`;
 
 /** Truncate every table in public except drizzle's migration bookkeeping. */
 export async function resetDb(): Promise<void> {

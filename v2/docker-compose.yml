@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_PASSWORD: postgres
     ports:
-      - "${CVBOT_PG_PORT:-5433}:5432"
+      - "127.0.0.1:${CVBOT_PG_PORT:-5433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./db/initdb:/docker-entrypoint-initdb.d:ro
