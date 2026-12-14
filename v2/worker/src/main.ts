@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { claimNext, closeDb, companies, db, expireStale, profiles } from "@cvbot/db";
 import { closeApplyBrowser, runPrepare, runSubmit, type ApplyDeps } from "./apply.ts";
 import { ingestCompany } from "./ingest.ts";
+import { runDigests } from "./notify.ts";
 import { scoreNewMatches } from "./match.ts";
 import { planAuto } from "./planner.ts";
 import { closeBrowser } from "./render.ts";
@@ -69,7 +70,7 @@ export function start(deps: Partial<ApplyDeps> = {}): void {
   every("dispatch", 5_000, () => dispatch(deps));
   every("ingest", 6 * 60 * MIN, ingestAll);
   every("match", 15 * MIN, matchAndPlan);
-  // Task 14: daily digest at 08:00 UTC
+  every("digest", 15 * MIN, () => runDigests(new Date())); // sends once per user per day after 08:00 UTC
 }
 
 /** Stops claiming, waits up to 60 s for in-flight applications, then closes both browsers. */

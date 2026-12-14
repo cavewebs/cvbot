@@ -22,6 +22,7 @@ import { adapterFor } from "./adapters/index.ts";
 import type { Adapter, AtsKind } from "./adapters/types.ts";
 import { isAllowedApplyUrl } from "./feeds/url.ts";
 import { normaliseQuestion, prepareContent } from "./tailor.ts";
+import { sendTapNow } from "./notify.ts";
 import { readFile, renderCvPdf, storeFile } from "./render.ts";
 
 export { answerInput } from "./answers.ts";
@@ -85,7 +86,8 @@ const defaults: ApplyDeps = {
   },
   detectClosed,
   now: () => Date.now(), // not `Date.now`: that captures the function, so fake timers in tests couldn't replace it
-  onChallenge: async () => {}, // Task 14 wires sendTapNow (R2)
+  // R2: a failed mail must not change the application; the digest still lists the tap.
+  onChallenge: (id) => sendTapNow(id).catch((e) => console.error(`tap mail for ${id} failed`, e)),
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
 };
 

@@ -47,6 +47,8 @@ export const users = pgTable("users", {
   emailVerified: ts("email_verified"),
   image: text("image"),
   plan: text("plan").notNull().default("free"),
+  /** When the last daily digest was handed to the mail provider (R30). */
+  digestSentAt: ts("digest_sent_at"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

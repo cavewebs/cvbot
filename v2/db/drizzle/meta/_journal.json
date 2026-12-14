@@ -15,6 +15,13 @@
       "when": 1797243808190,
       "tag": "0001_rapid_maria_hill",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797245433756,
+      "tag": "0002_tired_korvac",
+      "breakpoints": true
     }
   ]
 }

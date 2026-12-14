@@ -9,9 +9,10 @@ import { MissingAnswer } from "../src/adapters/common.ts";
 import { setLlm, type Llm } from "../src/llm.ts";
 import { isAllowedApplyUrl } from "../src/feeds/url.ts";
 import { closeBrowser, readFile, storeFile } from "../src/render.ts";
+import { setSender } from "../src/notify.ts";
 import { extractText } from "../src/profile.ts";
 
-afterEach(() => { setLlm(null); vi.useRealTimers(); });
+afterEach(() => { setLlm(null); setSender(null); vi.useRealTimers(); });
 afterAll(closeBrowser);
 
 const profile: Profile = {
@@ -184,6 +185,24 @@ describe("apply state machine", () => {
     expect(exp).toBeGreaterThanOrEqual(86400_000 - 1000);
     expect(exp).toBeLessThan(86400_000 + 60_000);
     expect(d.challenged).toEqual([app.id]);
+  });
+
+  it("default onChallenge mails the tap link, and a mail failure leaves needs_tap alone (R2)", async () => {
+    process.env.PUBLIC_URL = "https://app.example.test";
+    const mails: { subject: string; text: string }[] = [];
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const fail of [false, true]) {
+      setSender(async (m) => { if (fail) throw new Error("resend down"); mails.push(m); });
+      const app = await queued();
+      const { onChallenge: _own, ...d } = deps(fakeAdapter({ result: () => ({ kind: "challenge" }) }));
+      await runSubmit(app, d);
+      const r = await get(app.id);
+      expect(r.status).toBe("needs_tap");
+      if (!fail) expect(mails[0].text).toContain(`https://app.example.test/tap/${r.tapToken}`);
+    }
+    expect(mails).toHaveLength(1);
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
   });
 
   it("error retries twice then skipped", async () => {
