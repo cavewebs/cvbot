@@ -1,0 +1,29 @@
+{
+  "name": "@cvbot/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@auth/drizzle-adapter": "1.11.3",
+    "@cvbot/db": "workspace:*",
+    "@cvbot/worker": "workspace:*",
+    "diff": "9.0.0",
+    "drizzle-orm": "^0.44.7",
+    "next": "16.5.1",
+    "next-auth": "5.0.0-beta.32",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0"
+  }
+}

@@ -36,6 +36,8 @@ export const applicationStatus = pgEnum("application_status", [
 export const matchState = pgEnum("match_state", ["new", "dismissed", "applied"]);
 export const atsKind = pgEnum("ats_kind", ["greenhouse", "lever", "ashby"]);
 export const applyMode = pgEnum("apply_mode", ["auto", "review"]);
+/** Set by the user in the tracker until stage 2 reads replies. */
+export const applicationOutcome = pgEnum("application_outcome", ["interview", "offer", "rejected"]);
 
 // Auth.js tables: column property names match what @auth/drizzle-adapter expects.
 export const users = pgTable("users", {
@@ -186,6 +188,7 @@ export const applications = pgTable(
     cvPdfKey: text("cv_pdf_key"),
     screenshotKey: text("screenshot_key"),
     reason: text("reason"),
+    outcome: applicationOutcome("outcome"),
     tapToken: text("tap_token"),
     tapExpiresAt: ts("tap_expires_at"),
     inputExpiresAt: ts("input_expires_at"),
