@@ -78,7 +78,9 @@ export const AppContent = z.object({
   answers: z.record(z.string(), z.string()),
   /** Set while needs_input: the required fields the user must answer. */
   unanswered: z.array(z.object({ id: z.string(), label: z.string() })).optional(),
-  /** The user's answers for this application, by field id; they outlive re-preparation (consent isn't reused across employers). */
+  /** The user's answers for this application, keyed by normalised question text (not field id), so an answer applies
+   * only to the wording it was given for, and only where that wording appears once on the form; they outlive
+   * re-preparation (consent isn't reused across employers). */
   userAnswers: z.record(z.string(), z.string()).optional(),
 });
 export type AppContent = z.infer<typeof AppContent>;

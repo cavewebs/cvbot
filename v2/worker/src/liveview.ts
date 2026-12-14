@@ -12,10 +12,10 @@ import type { BrowserContext, BrowserContextOptions, CDPSession, Page } from "pl
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
 import { applications, db, transition, type Application, type ApplicationStatus } from "@cvbot/db";
-import { detectClosed, isLive } from "./adapters/common.ts";
+import { detectClosed, formChanged, isLive } from "./adapters/common.ts";
 import { adapterFor } from "./adapters/index.ts";
 import type { Adapter, FormState, SubmitResult } from "./adapters/types.ts";
-import { getApplyBrowser, load, screenshot, waitForForm } from "./apply.ts";
+import { getApplyBrowser, load, MAX_ATTEMPTS, screenshot, waitForForm } from "./apply.ts";
 import { isAllowedApplyUrl } from "./feeds/url.ts";
 import { readFile } from "./render.ts";
 
@@ -30,6 +30,8 @@ const MAX_BUFFERED = 2 * 1024 * 1024; // a slow phone skips frames instead of qu
 const VIEWPORT = { width: 1024, height: 1366 }; // portrait, so a phone shows the form at a readable size
 const TOKEN = /^[A-Za-z0-9_-]{43}$/; // 32 random bytes, base64url
 const MAX_QUEUED = 10; // input waiting to be dispatched; more is dropped
+const PROXY_IDLE_MS = 60_000; // an egress connection with no traffic for this long is dropped
+const PROXY_PORTS = [80, 443]; // web traffic only: no SSH, SMTP or database ports through the proxy
 const KEYS = ["Enter", "Tab", "Backspace", "Delete", "Escape", "Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"] as const;
 
 /** The only messages a viewer may send: coordinates are frame pixels (frames are viewport-sized, so CSS pixels). */
@@ -91,6 +93,7 @@ export async function startEgressProxy({ lookup = defaults.lookup, allow = [] }:
     const h = host.replace(/^\[|\]$/g, "").toLowerCase();
     const addresses = isIP(h) ? [h] : await lookup(h).catch(() => [] as string[]);
     if (allow.includes(`${h}:${port}`)) return addresses[0] ?? null;
+    if (!PROXY_PORTS.includes(port)) return null;
     if ((!isIP(h) && localName(h)) || !addresses.length || addresses.some(isPrivateAddress)) return null;
     return addresses[0];
   }
@@ -110,9 +113,13 @@ export async function startEgressProxy({ lookup = defaults.lookup, allow = [] }:
     delete headers["proxy-authorization"];
     const up = httpRequest({ host: ip, port, method: req.method, path: u.pathname + u.search, headers, setHost: false }, (r) => {
       res.writeHead(r.statusCode ?? 502, r.headers);
+      r.on("aborted", () => res.destroy()); // a cut-off upstream body must not look complete to the browser
+      r.on("error", () => res.destroy());
       r.pipe(res);
     });
+    up.setTimeout(PROXY_IDLE_MS, () => up.destroy(new Error("upstream idle")));
     up.on("error", () => (res.headersSent ? res.destroy() : res.writeHead(502).end()));
+    res.on("close", () => up.destroy()); // the browser went away: so does the upstream request
     req.pipe(up);
   });
   server.on("connect", async (req: IncomingMessage, client: Socket, head: Buffer) => {
@@ -121,20 +128,23 @@ export async function startEgressProxy({ lookup = defaults.lookup, allow = [] }:
     const ip = m ? await resolve(m[1], Number(m[2])) : null;
     if (!m || !ip) return void client.end("HTTP/1.1 403 Forbidden\r\n\r\n");
     const up = netConnect(Number(m[2]), ip, () => {
+      up.setTimeout(PROXY_IDLE_MS, () => up.destroy());
       client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
       if (head.length) up.write(head);
       up.pipe(client);
       client.pipe(up);
     });
     up.on("error", () => client.destroy());
+    up.on("close", () => client.destroy());
     client.on("close", () => up.destroy());
   });
   server.on("upgrade", (_req, socket: Socket) => socket.destroy()); // WebSockets come through CONNECT
   server.on("connection", (s) => {
+    s.setTimeout(PROXY_IDLE_MS, () => s.destroy());
     sockets.add(s);
     s.on("close", () => sockets.delete(s));
   });
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  await listen(server, 0, "127.0.0.1");
   return {
     server: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     async close() {
@@ -142,6 +152,14 @@ export async function startEgressProxy({ lookup = defaults.lookup, allow = [] }:
       await new Promise((r) => server.close(r));
     },
   };
+}
+
+/** Resolves once listening; a taken port rejects instead of throwing an unhandled 'error' event. */
+function listen(server: ReturnType<typeof createServer>, port: number, host?: string) {
+  return new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, host, () => (server.off("error", reject), resolve()));
+  });
 }
 
 /** A log line for an error that may be a database error: drizzle's message carries the query's parameters (the token). */
@@ -196,7 +214,12 @@ export async function startLiveView(
     }
   }
 
-  await new Promise<void>((r) => server.listen(port, r));
+  try {
+    await listen(server, port);
+  } catch (e) {
+    await proxy.close();
+    throw e;
+  }
   return {
     port: (server.address() as AddressInfo).port,
     async close() {
@@ -390,8 +413,12 @@ function liveSession(ws: WebSocket, app: Application, newContext: () => Promise<
         return void end("job closed");
       }
       const spec = await adapter.readForm(page);
-      if (spec.hash !== app.formSpec.hash) {
-        settled = await out("preparing", spent); // the questions changed: prepare again, as runSubmit does
+      if (formChanged(app.formSpec, spec)) {
+        // The questions changed: prepare again, counted as an attempt, as runSubmit does.
+        const attempts = app.attempts + 1;
+        settled = await (attempts <= MAX_ATTEMPTS
+          ? out("preparing", { ...spent, attempts })
+          : out("skipped", { ...spent, attempts, reason: "form-changed" }));
         return void end("form changed");
       }
       await adapter.fill(page, spec, app.content, r.profile.data, cvPath);

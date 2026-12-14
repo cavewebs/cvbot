@@ -18,6 +18,8 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
       LIVE_VIEW_PORT: "8081"
+      # Docker's default seccomp profile blocks Chromium's sandbox: see README "Chromium sandbox" (R38).
+      CHROMIUM_SANDBOX: "0"
     ports:
       - "127.0.0.1:8081:8081"
     stop_grace_period: 90s # main.ts waits up to 60 s for in-flight submits

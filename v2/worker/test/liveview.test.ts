@@ -320,6 +320,24 @@ describe("live view", () => {
     expect(posts).toHaveLength(1);
   }, 60_000);
 
+  it("a reworded question (same hash) goes back to preparing, counted as an attempt, before anything is filled", async () => {
+    goLive();
+    const spec = structuredClone(await fixtureSpec())!;
+    spec.fields.find((f) => f.id === "question_70262906")!.label = "Do you agree to a credit check?";
+    const { app, token } = await mkApp({ formSpec: spec, attempts: 1 });
+    const c = connect(token);
+    expect(await c.closed).toBe(1000);
+    expect(await get(app.id)).toMatchObject({ status: "preparing", attempts: 2, tapToken: null });
+    expect(posts).toEqual([]);
+    const again = await mkApp({ formSpec: spec, attempts: 2 }); // past the retry limit: skipped, as runSubmit does
+    expect(await connect(again.token).closed).toBe(1000);
+    expect(await get(again.app.id)).toMatchObject({ status: "skipped", reason: "form-changed", attempts: 3 });
+  }, 30_000);
+
+  it("a taken port fails start cleanly", async () => {
+    await expect(startLiveView({ port: lv.port })).rejects.toThrow(/EADDRINUSE/);
+  });
+
   it("navigating off the ATS ends the session without sending the request", async () => {
     goLive();
     const { app, token } = await mkApp();
@@ -376,6 +394,7 @@ describe("live view", () => {
       }
       expect(sinkConnections).toBe(0);
       expect(await connectStatus(`127.0.0.1:${sinkPort}`)).toBe(200);
+      for (const t of ["public.example.test:22", "public.example.test:25", "198.51.100.7:5432"]) expect(await connectStatus(t), t).toBe(403); // only 80 and 443
     } finally {
       await proxy.close();
     }

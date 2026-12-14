@@ -134,6 +134,16 @@ describe("expireStale", () => {
     expect(await get(i.id)).toMatchObject({ status: "skipped", reason: "input-expired" });
     expect((await get(t2.id)).status).toBe("needs_tap");
   });
+  it("ready_for_review unchanged for 7 days is skipped review-expired (R40)", async () => {
+    const old = await mkApp({ status: "ready_for_review" });
+    const fresh = await mkApp({ status: "ready_for_review" });
+    await db().execute(sql`update applications set updated_at = now() - interval '7 days 1 minute' where id = ${old.id}`);
+    await db().execute(sql`update applications set updated_at = now() - interval '6 days 23 hours' where id = ${fresh.id}`);
+    await expireStale();
+    const get = async (id: string) => (await db().select().from(applications).where(eq(applications.id, id)))[0];
+    expect(await get(old.id)).toMatchObject({ status: "skipped", reason: "review-expired", claimedAt: null });
+    expect((await get(fresh.id)).status).toBe("ready_for_review");
+  });
   it("a running row untouched for 30 minutes is failed/unconfirmed, never re-queued", async () => {
     const old = await mkApp({ status: "running" });
     const fresh = await mkApp({ status: "running" });

@@ -95,6 +95,11 @@ export async function expireStale(): Promise<void> {
       .where(and(eq(applications.status, status), lt(col, now)));
   await expire("needs_input", applications.inputExpiresAt, "input-expired");
   await expire("needs_tap", applications.tapExpiresAt, "tap-expired");
+  // R40: every hand-over expires; a review untouched for 7 days is dropped.
+  await db()
+    .update(applications)
+    .set({ status: "skipped", reason: "review-expired", claimedAt: null })
+    .where(and(eq(applications.status, "ready_for_review"), lt(applications.updatedAt, sql`now() - interval '7 days'`)));
   // A worker that died mid-submit: the click may have happened, so never re-queue; the user checks with the employer.
   await db()
     .update(applications)

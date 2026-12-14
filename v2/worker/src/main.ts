@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { claimNext, closeDb, companies, db, expireStale, profiles } from "@cvbot/db";
-import { closeApplyBrowser, runPrepare, runSubmit, type ApplyDeps } from "./apply.ts";
+import { closeApplyBrowser, getApplyBrowser, runPrepare, runSubmit, type ApplyDeps } from "./apply.ts";
 import { ingestCompany } from "./ingest.ts";
 import { startLiveView, type LiveView } from "./liveview.ts";
 import { runDigests } from "./notify.ts";
@@ -46,7 +46,22 @@ async function matchAndPlan() {
     await scoreNewMatches(userId).catch((e) => console.error(`scoring ${userId} failed`, e));
   }
   await planAuto().catch((e) => console.error("planAuto failed", e));
-  await expireStale().catch((e) => console.error("expireStale failed", e)); // runs whatever planAuto did
+}
+
+/**
+ * Launches and closes the apply browser once. A Chromium that can't start (e.g. its sandbox on a host that blocks
+ * user namespaces, R38) is one clear line and a non-zero exit, not a worker that fails every application.
+ */
+export async function probeChromium(
+  launch: () => Promise<unknown> = async () => { await getApplyBrowser(); await closeApplyBrowser(); },
+  exit: (code: number) => void = process.exit,
+): Promise<void> {
+  try {
+    await launch();
+  } catch {
+    console.error(`Chromium failed to start (CHROMIUM_SANDBOX=${process.env.CHROMIUM_SANDBOX ?? ""}); see README 'Chromium sandbox'`);
+    exit(1);
+  }
 }
 
 /** Runs `fn` now and every `ms`; each job logs its own errors and never overlaps itself. */
@@ -67,11 +82,14 @@ function every(name: string, ms: number, fn: () => Promise<void>) {
   timers.push(setInterval(run, ms));
 }
 
-export function start(deps: Partial<ApplyDeps> = {}): void {
+/** `probe: false` skips the Chromium start-up check (tests). */
+export async function start(deps: Partial<ApplyDeps> = {}, { probe = true }: { probe?: boolean } = {}): Promise<void> {
+  if (probe) await probeChromium();
   stopping = false;
   every("dispatch", 5_000, () => dispatch(deps));
   every("ingest", 6 * 60 * MIN, ingestAll);
   every("match", 15 * MIN, matchAndPlan);
+  every("expire", 5 * MIN, expireStale); // its own timer: the stuck-`running` sweep never waits behind scoring
   every("digest", 15 * MIN, () => runDigests(new Date())); // sends once per user per day after 08:00 UTC
   liveView = startLiveView().catch((e) => (console.error("live view server failed to start", e), null)); // LIVE_VIEW_PORT
 }
@@ -96,7 +114,7 @@ export async function stop(): Promise<void> {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // One stray rejection (say, from a browser callback) must not exit the worker and strand rows in `running`.
   process.on("unhandledRejection", (e) => console.error("unhandled rejection:", (e as Error)?.name, (e as Error)?.message?.split("\n")[0]));
-  start();
+  void start();
   process.once("SIGTERM", () => {
     void stop().finally(async () => {
       await closeDb();

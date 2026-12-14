@@ -98,8 +98,9 @@ describe("apply state machine", () => {
     const ad = fakeAdapter();
     await runPrepare(app, deps(ad));
     const prepared = await get(app.id);
-    expect(prepared).toMatchObject({ status: "queued", cvPdfKey: `cv/${app.id}.pdf`, claimedAt: null });
+    expect(prepared).toMatchObject({ status: "queued", claimedAt: null });
     expect(prepared.preparedAt).toBeInstanceOf(Date);
+    expect(prepared.cvPdfKey).toBe(`cv/${app.id}-${prepared.preparedAt!.getTime()}.pdf`); // per run: an overlapping prepare can't overwrite it
     expect(prepared.formSpec?.hash).toBe("h1");
     expect(prepared.content?.answers).toEqual({ q1: "Blue" });
     expect(prompts.join()).not.toContain("First Name"); // auto-filled fields never reach the LLM (R17)
@@ -172,6 +173,72 @@ describe("apply state machine", () => {
     await runSubmit(app, deps(ad));
     expect((await get(app.id)).status).toBe("preparing");
     expect(ad.submits).toBe(0);
+  });
+
+  it("a reworded question or changed options under the same ids and hash return to preparing, counted as an attempt", async () => {
+    const reworded = FIELDS.map((f) => (f.id === "q1" ? { ...f, label: "Do you consent to a background check?" } : f));
+    const reoptioned = FIELDS.map((f) => (f.id === "q1" ? { ...f, options: ["Blue", "Red"] } : f));
+    for (const fields of [reworded, reoptioned]) {
+      const app = await queued();
+      const ad = fakeAdapter({ fields }); // same ids, types and required: hash "h1" unchanged
+      await runSubmit(app, deps(ad));
+      expect(await get(app.id)).toMatchObject({ status: "preparing", attempts: 1 });
+      expect([ad.filled.length, ad.submits]).toEqual([0, 0]);
+    }
+  });
+
+  it("an answer keyed by question text fills no field whose wording appears twice", async () => {
+    fakeLlm();
+    const app = await mkApp();
+    await saveColour(app.userId);
+    const specify = (id: string): FormField => ({ id, label: "Please specify", type: "text", required: true });
+    await runPrepare(app, deps(fakeAdapter({ fields: [...FIELDS, specify("s1")] })));
+    await answerInput(app.userId, app.id, { s1: "Remote" }); // a user answer and a saved answer, both keyed "please specify"
+    await runPrepare(await get(app.id), deps(fakeAdapter({ fields: [...FIELDS, specify("s1"), specify("s2")] })));
+    const r = await get(app.id);
+    expect(r.status).toBe("needs_input");
+    expect([r.content?.answers.s1, r.content?.answers.s2]).toEqual([undefined, undefined]);
+    expect(r.content?.unanswered?.map((u) => u.id)).toEqual(["s1", "s2"]);
+  });
+
+  it("a profile edited while the LLM is preparing makes the next submit prepare again", async () => {
+    const app = await mkApp();
+    await saveColour(app.userId);
+    setLlm((async (o: { user: unknown }) => {
+      if (String(o.user).includes("<form_question")) return { answers: [] };
+      await realSleep(50);
+      await db().update(profiles).set({ data: { ...profile, summary: "Edited." } }).where(eq(profiles.userId, app.userId));
+      await realSleep(50);
+      return { summary: "Engineer since 2015.", experience: [{ index: 0, bullets: ["Built APIs"] }], educationOrder: [] };
+    }) as unknown as Llm);
+    await runPrepare(app, deps(fakeAdapter()));
+    const q = await get(app.id);
+    expect(q.status).toBe("queued");
+    const d = deps(fakeAdapter());
+    await runSubmit(q, d);
+    expect((await get(app.id)).status).toBe("preparing");
+    expect(d.opened).toBe(0);
+  });
+
+  it("a switch to review mode while the LLM is preparing holds the result for review (R39)", async () => {
+    const app = await mkApp();
+    await saveColour(app.userId);
+    setLlm((async (o: { user: unknown }) => {
+      if (String(o.user).includes("<form_question")) return { answers: [] };
+      await db().update(preferences).set({ mode: "review" }).where(eq(preferences.userId, app.userId)); // setMode, mid-prepare
+      return { summary: "Engineer since 2015.", experience: [{ index: 0, bullets: ["Built APIs"] }], educationOrder: [] };
+    }) as unknown as Llm);
+    await runPrepare(app, deps(fakeAdapter()));
+    expect((await get(app.id)).status).toBe("ready_for_review");
+  });
+
+  it("a row that stopped being this run's before the click is not submitted", async () => {
+    const app = await queued();
+    // The 30-minute sweep (or anything else) moved the row on while the form was being filled.
+    const ad = fakeAdapter({ fill: async () => { await db().update(applications).set({ status: "failed", reason: "unconfirmed" }).where(eq(applications.id, app.id)); } });
+    await runSubmit(app, deps(ad));
+    expect(ad.submits).toBe(0);
+    expect(await get(app.id)).toMatchObject({ status: "failed", reason: "unconfirmed", attempts: 0 });
   });
 
   it("challenge sets needs_tap with token and 24h expiry", async () => {
@@ -375,7 +442,8 @@ describe("apply state machine", () => {
     const ad = fakeAdapter();
     await runSubmit(await get(q.id), deps(ad));
     const done = await get(q.id);
-    expect(done).toMatchObject({ status: "submitted", cvPdfKey: `cv/${q.id}.pdf` });
+    expect(done.status).toBe("submitted");
+    expect(done.cvPdfKey).toMatch(new RegExp(`^cv/${q.id}-\\d+\\.pdf$`));
     const pdf = await readFile(done.cvPdfKey!);
     expect(pdf.subarray(0, 4).toString()).toBe("%PDF");
     expect((await extractText(pdf, "application/pdf")).replace(/\s+/g, " ")).toContain("Built fast APIs");

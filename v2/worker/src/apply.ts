@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { chromium, type Browser, type Page, type Response } from "playwright";
 import {
   applications,
@@ -17,7 +17,7 @@ import {
   type ApplicationStatus,
 } from "@cvbot/db";
 import type { AppContent, FormField, FormSpec } from "@cvbot/db/src/types.ts";
-import { detectClosed, MissingAnswer } from "./adapters/common.ts";
+import { detectClosed, formChanged, MissingAnswer } from "./adapters/common.ts";
 import { adapterFor } from "./adapters/index.ts";
 import type { Adapter, AtsKind } from "./adapters/types.ts";
 import { isAllowedApplyUrl } from "./feeds/url.ts";
@@ -28,7 +28,7 @@ import { readFile, renderCvPdf, storeFile } from "./render.ts";
 export { answerInput } from "./answers.ts";
 
 const DAY = 86_400_000;
-const MAX_ATTEMPTS = 2; // retries after a failure; then skipped
+export const MAX_ATTEMPTS = 2; // retries after a failure; then skipped
 const HOST_GAP_MS = 20_000;
 
 type Session = { page: Page; response: Response | null; close: () => Promise<void> };
@@ -121,13 +121,15 @@ async function withSession<T>(d: ApplyDeps, url: string, fn: (s: Session) => Pro
   }
 }
 
-/** The job, its ATS, the user's mode and profile for an application (also the live view's). */
+/**
+ * The job, its ATS and the user's profile for an application (also the live view's), and the database's clock
+ * as the profile was read: profiles.updated_at uses the same clock, so a later edit is always newer than this.
+ */
 export async function load(app: Application) {
   const [row] = await db()
-    .select({ job: jobs, kind: companies.atsKind, mode: preferences.mode, profile: profiles })
+    .select({ job: jobs, kind: companies.atsKind, profile: profiles, dbNow: sql`now()`.mapWith(applications.preparedAt) })
     .from(jobs)
     .innerJoin(companies, eq(companies.id, jobs.companyId))
-    .leftJoin(preferences, eq(preferences.userId, sql`${app.userId}::uuid`))
     .leftJoin(profiles, eq(profiles.userId, sql`${app.userId}::uuid`))
     .where(eq(jobs.id, app.jobId));
   return row;
@@ -171,17 +173,20 @@ export async function runPrepare(app: Application, deps: Partial<ApplyDeps> = {}
     });
     // The user's own answers for this application win. Keyed by question text: an answer (consent above all) given to
     // one wording is never filled into a field whose question changed under the same id, nor into a changed option list.
+    // Only for a wording that appears once on the form: "Please specify" under two questions is two different answers.
     const userAnswers = app.content?.userAnswers ?? {};
+    const wordings = spec.fields.map((f) => normaliseQuestion(f.label));
     for (const f of spec.fields) {
-      const a = userAnswers[normaliseQuestion(f.label)];
-      if (a && f.type !== "file" && (!f.options?.length || f.options.includes(a))) content.answers[f.id] = a;
+      const q = normaliseQuestion(f.label);
+      const a = userAnswers[q];
+      if (a && wordings.indexOf(q) === wordings.lastIndexOf(q) && f.type !== "file" && (!f.options?.length || f.options.includes(a))) content.answers[f.id] = a;
     }
     const left = unanswered.filter((f) => !content.answers[f.id]);
     // A required letter field with no letter (tailoring dropped it) and no user text: ask now, not after a submit-time load.
     const letter = spec.fields.find((f) => f.id === adapter.coverLetterId?.(spec));
     if (letter?.required && !content.coverLetter && !content.answers[letter.id]) left.push(letter);
     const stored: AppContent = { ...content, ...(Object.keys(userAnswers).length && { userAnswers }) };
-    const preparedAt = new Date(d.now());
+    const preparedAt = r.dbNow; // before the LLM calls: a profile edit during them makes this preparation stale
 
     if (left.some((f) => f.type === "file")) return void (await skip("needs-upload")); // R22: we only ever upload the CV
     if (left.length) {
@@ -194,15 +199,23 @@ export async function runPrepare(app: Application, deps: Partial<ApplyDeps> = {}
       });
       return;
     }
-    const key = `cv/${app.id}.pdf`;
+    const key = `cv/${app.id}-${preparedAt.getTime()}.pdf`; // per run: an overlapping prepare never overwrites this one's PDF
     await storeFile(key, await renderCvPdf(p.data, content.cvText), "application/pdf");
-    await transition(app.id, ["preparing"], r.mode === "review" ? "ready_for_review" : "queued", {
-      formSpec: spec,
-      content: stored,
-      cvPdfKey: key,
-      preparedAt,
-      reason: null,
-    });
+    // The mode is read in the same statement, not from the load before the LLM calls: a switch to review meanwhile
+    // (R39, whose own sweep may already have run) still holds this one for approval.
+    const review = sql`exists (select 1 from ${preferences} where ${preferences.userId} = ${app.userId}::uuid and ${preferences.mode} = 'review')`;
+    await db()
+      .update(applications)
+      .set({
+        status: sql`(case when ${review} then 'ready_for_review' else 'queued' end)::application_status`,
+        formSpec: spec,
+        content: stored,
+        cvPdfKey: key,
+        preparedAt,
+        reason: null,
+        claimedAt: null,
+      })
+      .where(and(eq(applications.id, app.id), eq(applications.status, "preparing")));
   } catch (e) {
     console.error(`runPrepare ${app.id}`, e);
     if (e instanceof BadUrl) return void (await skip("bad-url"));
@@ -247,16 +260,19 @@ export async function runSubmit(app: Application, deps: Partial<ApplyDeps> = {})
     // No key: the user edited the CV at review (web can't render, R25), so render their text now.
     let cvKey = app.cvPdfKey;
     if (!cvKey) {
-      cvKey = `cv/${app.id}.pdf`;
+      cvKey = `cv/${app.id}-${d.now()}.pdf`;
       await storeFile(cvKey, await renderCvPdf(r.profile.data, content.cvText), "application/pdf");
       await db().update(applications).set({ cvPdfKey: cvKey }).where(eq(applications.id, app.id));
     }
     await writeFile(cvPath, await readFile(cvKey));
+    // This run's mark on the row: any later change (the 30-minute sweep, say) means the row is no longer ours to send.
+    const row = async () => (await db().select({ status: applications.status, at: applications.updatedAt }).from(applications).where(eq(applications.id, app.id)))[0];
+    const mine = await row();
     await withSession(d, r.job.url, async ({ page, response }) => {
       if (await d.detectClosed(page, response)) return void (await out("skipped", { reason: "closed" }));
       assertOnAts(page);
       const spec = await adapter.readForm(page);
-      if (spec.hash !== prepared.hash) {
+      if (formChanged(prepared, spec)) {
         // Counted as an attempt: a form that changes on every visit would otherwise re-prepare (LLM calls) forever.
         const attempts = app.attempts + 1;
         await (attempts <= MAX_ATTEMPTS ? out("preparing", { attempts }) : out("skipped", { attempts, reason: "form-changed" }));
@@ -275,6 +291,11 @@ export async function runSubmit(app: Application, deps: Partial<ApplyDeps> = {})
         return;
       }
       assertOnAts(page); // a page script may have navigated away after load: nothing is clicked off the ATS
+      const now = await row();
+      if (now?.status !== "running" || now.at.getTime() !== mine?.at.getTime()) {
+        console.error(`runSubmit ${app.id}: the row moved on (${now?.status}) before the click; not submitting`);
+        return;
+      }
       clicked = true; // from here on the click may have happened: never retry
       const res = await adapter.submit(page);
       switch (res.kind) {
