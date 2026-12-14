@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { fetchFeed, parseJobUrl } from "../src/feeds/index.ts";
 import type { AtsKind } from "../src/feeds/url.ts";
-import { feedFetch } from "./helpers.ts";
+import { feedFetch, fixture } from "./helpers.ts";
+import { stripHtml } from "../src/feeds/html.ts";
 
 
 describe.each(["greenhouse", "lever", "ashby"] as AtsKind[])("parses %s feed", (kind) => {
@@ -37,4 +38,25 @@ describe("parseJobUrl", () => {
     ["https://linkedin.com/jobs/1", null],
     ["not a url", null],
   ])("%s", (url, want) => expect(parseJobUrl(url)).toEqual(want));
+});
+
+it.each([
+  ["greenhouse", {}],
+  ["greenhouse", { jobs: null }],
+  ["ashby", { error: "x" }],
+  ["lever", { ok: false }],
+] as const)("%s rejects malformed payload %j", async (kind, body) => {
+  const f = (async () => new Response(JSON.stringify(body))) as unknown as typeof fetch;
+  await expect(fetchFeed(kind, "a", f)).rejects.toThrow(/unexpected payload/);
+});
+
+it("lever description includes list sections", async () => {
+  const [j] = await fetchFeed("lever", "acme", feedFetch("lever"));
+  const first = JSON.parse(fixture("lever"))[0].lists[0];
+  expect(j.description).toContain(first.text);
+  expect(j.description).toContain("Provide administrative support");
+});
+
+it("decodes common entities and survives bad numeric ones", () => {
+  expect(stripHtml("&ldquo;a&rdquo; &hellip; caf&eacute; &copy; &trade; &#99999999; &#xD800;")).toBe("“a” … café © ™ &#99999999; &#xD800;");
 });

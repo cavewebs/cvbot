@@ -30,6 +30,15 @@ describe("ingest", () => {
     expect((await db().select().from(jobs)).every((r) => r.closedAt === null)).toBe(true);
   });
 
+  it("leaves open jobs open when the fetch fails or the feed is empty", async () => {
+    const co = await mkCompany();
+    await ingestCompany(co.id, feedOf(3));
+    const bad = (async () => new Response("x", { status: 500 })) as unknown as typeof fetch;
+    await expect(ingestCompany(co.id, bad)).rejects.toThrow();
+    expect(await ingestCompany(co.id, feedOf(0))).toEqual({ added: 0, closed: 0 });
+    expect((await db().select().from(jobs)).every((r) => r.closedAt === null)).toBe(true);
+  });
+
   it("is idempotent", async () => {
     const co = await mkCompany();
     await ingestCompany(co.id, feedOf(3));

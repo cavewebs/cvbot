@@ -31,10 +31,15 @@ export async function ingestCompany(companyId: string, fetchFn: FetchFn = fetch)
   let added = 0;
   for (const j of feed) if ((await upsertJob(companyId, j)).inserted) added++;
   const open = and(eq(jobs.companyId, companyId), isNull(jobs.closedAt));
+  // An empty feed is more likely a glitch than a mass closure: never close anything from it.
+  if (!feed.length) {
+    await db().update(companies).set({ lastFetchedAt: new Date() }).where(eq(companies.id, companyId));
+    return { added: 0, closed: 0 };
+  }
   const closedRows = await db()
     .update(jobs)
     .set({ closedAt: new Date() })
-    .where(feed.length ? and(open, notInArray(jobs.externalId, feed.map((j) => j.externalId))) : open)
+    .where(and(open, notInArray(jobs.externalId, feed.map((j) => j.externalId))))
     .returning({ id: jobs.id });
   await db().update(companies).set({ lastFetchedAt: new Date() }).where(eq(companies.id, companyId));
   return { added, closed: closedRows.length };

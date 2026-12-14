@@ -2,7 +2,8 @@ import { stripHtml } from "./html.ts";
 import { isRemote, type FetchFn, type NormalizedJob } from "./types.ts";
 
 export function parseGreenhouse(data: any, slug: string): NormalizedJob[] {
-  return (data.jobs ?? []).map((j: any) => ({
+  if (!Array.isArray(data?.jobs)) throw new Error("greenhouse feed: unexpected payload");
+  return data.jobs.map((j: any) => ({
     externalId: String(j.id),
     title: j.title,
     location: j.location?.name ?? "",

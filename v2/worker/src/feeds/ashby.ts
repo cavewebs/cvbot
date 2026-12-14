@@ -2,7 +2,8 @@ import { stripHtml } from "./html.ts";
 import { isRemote, type NormalizedJob } from "./types.ts";
 
 export function parseAshby(data: any): NormalizedJob[] {
-  return (data.jobs ?? [])
+  if (!Array.isArray(data?.jobs)) throw new Error("ashby feed: unexpected payload");
+  return data.jobs
     .filter((j: any) => j.isListed !== false)
     .map((j: any) => ({
       externalId: j.id,
