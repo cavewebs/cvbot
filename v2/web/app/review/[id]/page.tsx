@@ -25,7 +25,7 @@ async function approve(_: FormState, fd: FormData): Promise<FormState> {
   }
   let r: Awaited<ReturnType<typeof approveApplication>>;
   try {
-    r = await approveApplication(id, { ...old, cvText: withEdits(old.cvText, edits), coverLetter: fd.has("letter") ? String(fd.get("letter")) : old.coverLetter, answers });
+    r = await approveApplication(id, String(fd.get("preparedAt") ?? ""), { ...old, cvText: withEdits(old.cvText, edits), coverLetter: fd.has("letter") ? String(fd.get("letter")) : old.coverLetter, answers });
   } catch (e) {
     return formError(e);
   }
@@ -66,6 +66,7 @@ export default async function Review({ params }: { params: Promise<{ id: string 
 
       <ActionForm action={approve} submit="Approve and send">
         <input type="hidden" name="id" value={app.id} />
+        <input type="hidden" name="preparedAt" value={app.preparedAt?.toISOString() ?? ""} />
         <fieldset>
           <legend>Tailored CV text</legend>
           {editableLines(c.cvText).map((l, n) => (

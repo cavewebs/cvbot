@@ -57,6 +57,8 @@ async function mkApp(userId: string, status: Application["status"] = "ready_for_
   return a;
 }
 const get = async (id: string) => (await db().select().from(applications).where(eq(applications.id, id)))[0];
+/** The preparedAt the review form carries (a hidden field, serialised exactly). */
+const opened = async (id: string) => (await get(id)).preparedAt!.toISOString();
 const as = (userId: string) => { session.userId = userId; };
 
 describe("setMode", () => {
@@ -79,6 +81,19 @@ describe("setMode", () => {
     expect(q).toMatchObject({ mode: "review", autoConsentAt: p.autoConsentAt });
   });
 
+  it("switching to review holds this user's queued applications for approval (R39)", async () => {
+    const u = await mkUser();
+    as(u);
+    await actions.setMode("auto", 10, 75, true);
+    const q = await mkApp(u, "queued");
+    const run = await mkApp(u, "running");
+    const theirs = await mkApp(await mkUser(), "queued");
+    await actions.setMode("review", 10, 75, false);
+    expect(await get(q.id)).toMatchObject({ status: "ready_for_review", claimedAt: null });
+    expect((await get(run.id)).status).toBe("running");
+    expect((await get(theirs.id)).status).toBe("queued");
+  });
+
   it("rejects an out-of-range cap or score", async () => {
     as(await mkUser());
     await expect(actions.setMode("review", 0, 75, false)).rejects.toThrow();
@@ -92,7 +107,7 @@ describe("approveApplication", () => {
     as(u);
     for (const status of ["preparing", "needs_input", "queued", "submitted"] as const) {
       const a = await mkApp(u, status);
-      await expect(actions.approveApplication(a.id, CONTENT)).rejects.toThrow(/not waiting for review/i);
+      await expect(actions.approveApplication(a.id, await opened(a.id), CONTENT)).rejects.toThrow(/not waiting for review/i);
       expect((await get(a.id)).status).toBe(status);
     }
   });
@@ -106,7 +121,7 @@ describe("approveApplication", () => {
       coverLetter: "Dear Acme, my own letter.",
       answers: { q1: "Green", q2: "Yes", injected: "x" },
     };
-    expect(await actions.approveApplication(a.id, edited)).toEqual({ status: "queued" });
+    expect(await actions.approveApplication(a.id, await opened(a.id), edited)).toEqual({ status: "queued" });
     const r = await get(a.id);
     expect(r.status).toBe("queued");
     expect(r.content).toMatchObject({ cvText: edited.cvText, coverLetter: "Dear Acme, my own letter.", answers: { q1: "Green", q2: "Yes" } });
@@ -118,7 +133,7 @@ describe("approveApplication", () => {
     const u = await mkUser();
     as(u);
     const a = await mkApp(u);
-    await actions.approveApplication(a.id, { ...CONTENT, coverLetter: "New letter." });
+    await actions.approveApplication(a.id, await opened(a.id), { ...CONTENT, coverLetter: "New letter." });
     expect((await get(a.id)).cvPdfKey).toBe("cv/x.pdf");
   });
 
@@ -133,7 +148,7 @@ describe("approveApplication", () => {
       { ...CONTENT, answers: { ...CONTENT.answers, q2: "Maybe" } },
       { cvText: 5 } as unknown as AppContent,
     ];
-    for (const e of bad) await expect(actions.approveApplication(a.id, e)).rejects.toThrow();
+    for (const e of bad) await expect(actions.approveApplication(a.id, await opened(a.id), e)).rejects.toThrow();
     expect((await get(a.id)).status).toBe("ready_for_review");
   });
 
@@ -141,8 +156,31 @@ describe("approveApplication", () => {
     const u = await mkUser();
     as(u);
     const a = await mkApp(u, "ready_for_review", { preparedAt: new Date(Date.now() - 120_000) });
-    expect(await actions.approveApplication(a.id, CONTENT)).toEqual({ status: "preparing", message: "Re-preparing with your updated profile." });
+    expect(await actions.approveApplication(a.id, await opened(a.id), CONTENT)).toEqual({ status: "preparing", message: "Re-preparing with your updated profile." });
     expect((await get(a.id)).status).toBe("preparing");
+  });
+
+  it("refuses a review form opened before the application was prepared again, and changes nothing", async () => {
+    const u = await mkUser();
+    as(u);
+    const a = await mkApp(u);
+    const stale = new Date(a.preparedAt!.getTime() - 5_000).toISOString();
+    const edited = { ...CONTENT, answers: { q1: "Green", q2: "Yes" } };
+    await expect(actions.approveApplication(a.id, stale, edited)).rejects.toThrow("This application changed since you opened it. Reload to see the latest.");
+    await expect(actions.approveApplication(a.id, "", edited)).rejects.toThrow(/changed since you opened it/);
+    expect(await get(a.id)).toMatchObject({ status: "ready_for_review", content: CONTENT, cvPdfKey: "cv/x.pdf" });
+  });
+
+  it("saveStandingAnswers bumps updated_at, so a later approve re-prepares", async () => {
+    const u = await mkUser();
+    as(u);
+    const [before] = await db().select().from(profiles).where(eq(profiles.userId, u));
+    const a = await mkApp(u);
+    await actions.saveStandingAnswers({ other: {}, noticePeriod: "1 month" });
+    const [after] = await db().select().from(profiles).where(eq(profiles.userId, u));
+    expect(after.updatedAt.getTime()).toBeGreaterThan(before.updatedAt.getTime());
+    expect(after.updatedAt.getTime()).toBeGreaterThan(a.preparedAt!.getTime());
+    expect((await actions.approveApplication(a.id, await opened(a.id), CONTENT)).status).toBe("preparing");
   });
 
   it("saveProfile bumps updated_at, so a later approve re-prepares", async () => {
@@ -150,7 +188,7 @@ describe("approveApplication", () => {
     as(u);
     const a = await mkApp(u);
     await actions.saveProfile({ ...profile, summary: "Changed." });
-    expect((await actions.approveApplication(a.id, CONTENT)).status).toBe("preparing");
+    expect((await actions.approveApplication(a.id, await opened(a.id), CONTENT)).status).toBe("preparing");
   });
 });
 
@@ -164,7 +202,7 @@ describe("ownership (R27)", () => {
     await db().update(applications).set({ cvPdfKey: `cv/${a.id}.pdf` }).where(eq(applications.id, a.id));
 
     as(other);
-    await expect(actions.approveApplication(a.id, CONTENT)).rejects.toThrow(/not found/i);
+    await expect(actions.approveApplication(a.id, await opened(a.id), CONTENT)).rejects.toThrow(/not found/i);
     await expect(actions.submitAnswers(n.id, { q1: "Red" })).rejects.toThrow(/not found/i);
     await expect(actions.setManualStatus(a.id, "offer")).rejects.toThrow(/not found/i);
     await expect(actions.setManualStatus("not-a-uuid", "offer")).rejects.toThrow(/not found/i);

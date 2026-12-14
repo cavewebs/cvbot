@@ -1,7 +1,7 @@
 "use server";
 // Every action takes the user from the session and scopes every read and write by it; none accepts a user id (R27).
 // Another user's application behaves exactly like a missing one.
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { applications, db, preferences, profiles, startApplication, transition } from "@cvbot/db";
 import { AppContent, Profile, StandingAnswers } from "@cvbot/db/src/types.ts";
@@ -15,6 +15,7 @@ export type Result<T = object> = ({ ok?: true } & T) | { error: string };
 const UNREADABLE = "We couldn't read text from this file. Try a PDF exported from Word or Google Docs, not a scan.";
 const REPREPARE = "Re-preparing with your updated profile.";
 const NOT_FOUND = "Application not found.";
+const CHANGED = "This application changed since you opened it. Reload to see the latest.";
 
 const Uuid = z.uuid();
 
@@ -41,7 +42,7 @@ export async function uploadCv(form: FormData): Promise<Result> {
   await db()
     .insert(profiles)
     .values({ userId, data })
-    .onConflictDoUpdate({ target: profiles.userId, set: { data, updatedAt: new Date() } });
+    .onConflictDoUpdate({ target: profiles.userId, set: { data, updatedAt: sql`now()` } });
   return { ok: true };
 }
 
@@ -51,7 +52,7 @@ export async function saveProfile(p: Profile): Promise<void> {
   await db()
     .insert(profiles)
     .values({ userId, data })
-    .onConflictDoUpdate({ target: profiles.userId, set: { data, updatedAt: new Date() } });
+    .onConflictDoUpdate({ target: profiles.userId, set: { data, updatedAt: sql`now()` } });
 }
 
 const Prefs = z.object({
@@ -72,7 +73,11 @@ export async function savePreferences(p: Prefs): Promise<void> {
 export async function saveStandingAnswers(a: StandingAnswers): Promise<void> {
   const userId = await requireUserId();
   const standingAnswers = StandingAnswers.parse(a);
-  const [p] = await db().update(profiles).set({ standingAnswers }).where(eq(profiles.userId, userId)).returning({ userId: profiles.userId });
+  const [p] = await db()
+    .update(profiles)
+    .set({ standingAnswers, updatedAt: sql`now()` }) // the database's clock, as preparedAt is read (worker apply.ts)
+    .where(eq(profiles.userId, userId))
+    .returning({ userId: profiles.userId });
   if (!p) throw new UserError("Upload your CV first.");
 }
 
@@ -85,6 +90,14 @@ export async function setMode(mode: "auto" | "review", cap: number, minScore: nu
   // Review mode changes nothing else: an earlier consent stays on record.
   const set = v.mode === "auto" ? { ...v, autoConsentAt: new Date() } : v;
   await db().insert(preferences).values({ userId, ...set }).onConflictDoUpdate({ target: preferences.userId, set });
+  // R39: nothing auto-queued goes out after the switch; it waits for this user's approval. The worker claims only
+  // `queued` rows with a conditional transition, so a row taken here is never also submitted.
+  if (v.mode === "review") {
+    await db()
+      .update(applications)
+      .set({ status: "ready_for_review", claimedAt: null })
+      .where(and(eq(applications.userId, userId), eq(applications.status, "queued")));
+  }
 }
 
 export async function addJobLink(url: string): Promise<Result<{ jobId: string }>> {
@@ -105,12 +118,16 @@ export async function prepareApplication(jobId: string): Promise<Result<{ id: st
   return { id };
 }
 
-/** R26: ready_for_review only; the user's edits to summary, bullets, letter and answers are kept in their own words. */
-export async function approveApplication(id: string, edited: AppContent): Promise<{ status: "queued" | "preparing"; message?: string }> {
+/**
+ * R26: ready_for_review only; the user's edits to summary, bullets, letter and answers are kept in their own words.
+ * `preparedAt` is the one the review form was opened with (ISO): edits from a stale tab never land on newer content.
+ */
+export async function approveApplication(id: string, preparedAt: string, edited: AppContent): Promise<{ status: "queued" | "preparing"; message?: string }> {
   const userId = await requireUserId();
   const app = await ownApplication(userId, id);
   const e = AppContent.parse(edited);
   if (app.status !== "ready_for_review" || !app.content) throw new UserError("This application is not waiting for review.");
+  if (app.preparedAt?.toISOString() !== preparedAt) throw new UserError(CHANGED);
   const [p] = await db().select({ updatedAt: profiles.updatedAt }).from(profiles).where(eq(profiles.userId, userId));
   if (!p || !app.preparedAt || p.updatedAt > app.preparedAt) {
     if (!(await transition(app.id, ["ready_for_review"], "preparing"))) throw new UserError("This application is not waiting for review.");
