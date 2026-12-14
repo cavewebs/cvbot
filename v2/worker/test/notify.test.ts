@@ -22,7 +22,7 @@ async function mkApp(userId: string, o: { company?: string; title?: string; stat
   const n = ++seq;
   const [co] = await db().insert(companies).values({ name: o.company ?? "Acme", atsKind: "greenhouse", boardSlug: `a${n}` }).returning();
   const [j] = await db().insert(jobs).values({ companyId: co.id, externalId: `e${n}`, title: o.title ?? "Engineer", url: `https://boards.greenhouse.io/a/${n}` }).returning();
-  const [app] = await db().insert(applications).values({ userId, jobId: j.id, status: o.status, updatedAt: inWindow, ...o.patch }).returning();
+  const [app] = await db().insert(applications).values({ userId, jobId: j.id, status: o.status, updatedAt: inWindow, ...(o.status === "submitted" ? { submittedAt: inWindow } : {}), ...o.patch }).returning();
   return app;
 }
 
@@ -40,7 +40,7 @@ describe("sendDigest", () => {
     await mkApp(u.id, { status: "skipped", patch: { reason: "closed" } });
     await mkApp(u.id, { status: "skipped", patch: { reason: "needs-upload" } });
     await mkApp(u.id, { status: "skipped", patch: { reason: "dry-run" } });
-    await mkApp(u.id, { company: "OldCo", status: "submitted", patch: { updatedAt: new Date("2026-12-01T00:00:00Z") } });
+    await mkApp(u.id, { company: "OldCo", status: "submitted", patch: { updatedAt: new Date("2026-12-01T00:00:00Z"), submittedAt: new Date("2026-12-01T00:00:00Z") } });
 
     expect(await sendDigest(u.id, SINCE, NOW)).toBe(true);
     expect(sent).toHaveLength(1);
@@ -66,7 +66,18 @@ describe("sendDigest", () => {
     setSender(fakeSend);
     const u = await mkUser();
     await mkApp(u.id, { status: "skipped", patch: { reason: "dry-run" } }); // noise alone is not a digest
-    await mkApp(u.id, { status: "submitted", patch: { updatedAt: new Date("2026-12-01T00:00:00Z") } });
+    await mkApp(u.id, { status: "submitted", patch: { updatedAt: new Date("2026-12-01T00:00:00Z"), submittedAt: new Date("2026-12-01T00:00:00Z") } });
+    expect(await sendDigest(u.id, SINCE, NOW)).toBe(false);
+    expect(sent).toEqual([]);
+  });
+
+  it("does not re-list a submission after an outcome edit", async () => {
+    setSender(fakeSend);
+    const u = await mkUser();
+    const old = new Date("2026-12-01T00:00:00Z");
+    await mkApp(u.id, { company: "DoneCo", status: "submitted", patch: { submittedAt: old, updatedAt: old } });
+    expect(await sendDigest(u.id, SINCE, NOW)).toBe(false);
+    await db().update(applications).set({ outcome: "interview" }).where(eq(applications.userId, u.id)); // bumps updated_at
     expect(await sendDigest(u.id, SINCE, NOW)).toBe(false);
     expect(sent).toEqual([]);
   });
@@ -123,11 +134,11 @@ describe("sendTapNow", () => {
   it("tap mail contains the link and expiry", async () => {
     setSender(fakeSend);
     const u = await mkUser("jane@x.io");
-    const app = await tapApp(u.id, "Globex");
+    const app = await tapApp(u.id, "Globex\r\nBcc: x@evil.io");
     await sendTapNow(app.id);
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toBe("jane@x.io");
-    expect(sent[0].subject).toBe("One tap needed: Globex application");
+    expect(sent[0].subject).toBe("One tap needed: Globex Bcc: x@evil.io application");
     for (const body of [sent[0].html, sent[0].text]) {
       expect(body).toContain("https://app.example.test/tap/abc_DEF");
       expect(body).toMatch(/24 hours/);

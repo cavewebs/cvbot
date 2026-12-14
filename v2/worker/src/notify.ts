@@ -15,6 +15,7 @@ const resendSender: Sender = async (m) => {
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(15_000), // a hung call would hold the digest guard, or the open page and host slot via onChallenge
     body: JSON.stringify({ from, to: [m.to], subject: m.subject, html: m.html, text: m.text }),
   });
   if (!res.ok) throw new Error(`Resend rejected the email: ${res.status}`);
@@ -61,7 +62,7 @@ export async function sendDigest(userId: string, since: Date, now: Date = new Da
     .from(applications)
     .innerJoin(jobs, eq(jobs.id, applications.jobId))
     .innerJoin(companies, eq(companies.id, jobs.companyId))
-    .where(and(eq(applications.userId, userId), gt(applications.updatedAt, since)))
+    .where(and(eq(applications.userId, userId), or(gt(applications.updatedAt, since), gt(applications.submittedAt, since))))
     .orderBy(applications.updatedAt);
 
   const by = (f: (r: (typeof rows)[number]) => boolean) => rows.filter(f);
@@ -73,7 +74,7 @@ export async function sendDigest(userId: string, since: Date, now: Date = new Da
   }
 
   const sections: Section[] = [
-    { title: "Submitted", items: by((r) => r.a.status === "submitted").map((r) => ({ text: label(r) })) },
+    { title: "Submitted", items: by((r) => r.a.status === "submitted" && !!r.a.submittedAt && r.a.submittedAt > since).map((r) => ({ text: label(r) })) },
     { title: "Ready for your review", items: by((r) => r.a.status === "ready_for_review").map((r) => ({ text: label(r), href: link(`/review/${r.a.id}`) })) },
     { title: "Waiting for your answer", items: by((r) => r.a.status === "needs_input").map((r) => ({ text: label(r), href: link(`/applications/${r.a.id}`) })) },
     {
@@ -110,7 +111,7 @@ export async function sendTapNow(appId: string): Promise<void> {
   const intro = `Your application to ${row.company} needs one tap from you to go through. The link expires in 24 hours.`;
   await send({
     to: row.email,
-    subject: `One tap needed: ${row.company} application`,
+    subject: `One tap needed: ${row.company.replace(/[\r\n]+/g, " ")} application`,
     text: `${intro}\n\n${href}`,
     html: `<p>${esc(intro)}</p><p><a href="${esc(href)}">Open the page</a></p>`,
   });
