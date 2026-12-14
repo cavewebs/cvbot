@@ -44,7 +44,8 @@ export type ApplyDeps = {
 // A separate headed browser for employer pages (Xvfb in Docker); render.ts's headless one is for PDFs only.
 let applyBrowser: Promise<Browser> | undefined;
 export const getApplyBrowser = () =>
-  (applyBrowser ??= chromium.launch({ headless: false }).then(
+  // The WebRTC flag keeps the live view's UDP inside its egress proxy (Task 15, R35).
+  (applyBrowser ??= chromium.launch({ headless: false, args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"] }).then(
     (b) => { b.on("disconnected", () => { applyBrowser = undefined; }); return b; },
     (e) => { applyBrowser = undefined; throw e; },
   ));

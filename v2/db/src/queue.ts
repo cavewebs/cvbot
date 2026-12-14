@@ -90,7 +90,8 @@ export async function expireStale(): Promise<void> {
   const expire = (status: ApplicationStatus, col: typeof applications.tapExpiresAt, reason: string) =>
     db()
       .update(applications)
-      .set({ status: "skipped", reason, claimedAt: null })
+      // An expired tap link is dead: its token goes too.
+      .set({ status: "skipped", reason, claimedAt: null, ...(status === "needs_tap" && { tapToken: null }) })
       .where(and(eq(applications.status, status), lt(col, now)));
   await expire("needs_input", applications.inputExpiresAt, "input-expired");
   await expire("needs_tap", applications.tapExpiresAt, "tap-expired");

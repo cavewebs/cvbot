@@ -124,12 +124,13 @@ describe("startApplication policy (R15)", () => {
 describe("expireStale", () => {
   it("skips expired needs_tap and needs_input only", async () => {
     const past = new Date(Date.now() - 1000), future = new Date(Date.now() + 3600_000);
-    const t = await mkApp({ status: "needs_tap", tapExpiresAt: past });
+    const t = await mkApp({ status: "needs_tap", tapExpiresAt: past, tapToken: "expired-token" });
     const i = await mkApp({ status: "needs_input", inputExpiresAt: past });
-    const t2 = await mkApp({ status: "needs_tap", tapExpiresAt: future });
+    const t2 = await mkApp({ status: "needs_tap", tapExpiresAt: future, tapToken: "live-token" });
     await expireStale();
     const get = async (id: string) => (await db().select().from(applications).where(eq(applications.id, id)))[0];
-    expect(await get(t.id)).toMatchObject({ status: "skipped", reason: "tap-expired" });
+    expect(await get(t.id)).toMatchObject({ status: "skipped", reason: "tap-expired", tapToken: null }); // a dead link
+    expect((await get(t2.id)).tapToken).toBe("live-token");
     expect(await get(i.id)).toMatchObject({ status: "skipped", reason: "input-expired" });
     expect((await get(t2.id)).status).toBe("needs_tap");
   });

@@ -31,13 +31,19 @@ export async function getApplication(userId: string, id: string) {
  */
 export async function getTap(token: string) {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
-  const [row] = await db()
-    .select({ company: companies.name, title: jobs.title })
-    .from(applications)
-    .innerJoin(jobs, eq(jobs.id, applications.jobId))
-    .innerJoin(companies, eq(companies.id, jobs.companyId))
-    .where(and(eq(applications.tapToken, token), inArray(applications.status, ["needs_tap", "running"]), gt(applications.tapExpiresAt, sql`now()`)));
-  return row ?? null;
+  try {
+    const [row] = await db()
+      .select({ company: companies.name, title: jobs.title })
+      .from(applications)
+      .innerJoin(jobs, eq(jobs.id, applications.jobId))
+      .innerJoin(companies, eq(companies.id, jobs.companyId))
+      .where(and(eq(applications.tapToken, token), inArray(applications.status, ["needs_tap", "running"]), gt(applications.tapExpiresAt, sql`now()`)));
+    return row ?? null;
+  } catch (e) {
+    // Never the error itself: drizzle's message lists the query's parameters, the token among them.
+    console.error("tap lookup failed:", (e as { cause?: { code?: string } }).cause?.code ?? "unknown");
+    return null;
+  }
 }
 
 export function listApplications(userId: string, statuses?: (typeof applications.$inferSelect)["status"][]) {

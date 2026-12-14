@@ -94,6 +94,8 @@ export async function stop(): Promise<void> {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  // One stray rejection (say, from a browser callback) must not exit the worker and strand rows in `running`.
+  process.on("unhandledRejection", (e) => console.error("unhandled rejection:", (e as Error)?.name, (e as Error)?.message?.split("\n")[0]));
   start();
   process.once("SIGTERM", () => {
     void stop().finally(async () => {

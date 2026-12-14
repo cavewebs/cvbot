@@ -5,12 +5,13 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { request as httpRequest } from "node:http";
+import { chromium, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from "playwright";
 import { WebSocket } from "ws";
 import { applications, companies, db, jobs, preferences, profiles, users, type Application } from "@cvbot/db";
 import type { AppContent, Profile } from "@cvbot/db/src/types.ts";
 import { greenhouse } from "../src/adapters/greenhouse.ts";
-import { isPrivateAddress, startLiveView, type LiveView } from "../src/liveview.ts";
+import { isPrivateAddress, startEgressProxy, startLiveView, type LiveView } from "../src/liveview.ts";
 import { storeFile } from "../src/render.ts";
 import { formFixture, goLive } from "./forms.ts";
 
@@ -42,24 +43,28 @@ let browser: Browser;
 let lv: LiveView;
 let sink: Server;
 let sinkHits = 0;
+let sinkConnections = 0; // TCP connections of any kind, TLS attempts included
 let sinkOrigin = "";
+let sinkPort = "";
 let posts: string[] = [];
 let reached: string[] = []; // requests that got past the live view's guard to the test's own routes
 let contexts: BrowserContext[] = [];
+let jobPage = "greenhouse-captcha"; // the fixture served at JOB_URL
+let onPost = async () => formFixture("greenhouse-confirm"); // the ATS's answer to the form POST
 const env = { NODE_ENV: process.env.NODE_ENV, APPLY_MODE: process.env.APPLY_MODE, PUBLIC_URL: process.env.PUBLIC_URL };
 
-/** The test's browser context: the fixture at JOB_URL, the loopback sink passed through (only the worker's guard can
- * stop it), everything else aborted. The live view adds its own guard on top. */
-async function newContext() {
-  const ctx = await browser.newContext({ serviceWorkers: "block" });
-  await ctx.route("**/*", (r) => {
+/** The test's browser context, with the live view's options (its egress proxy): the fixture at JOB_URL, requests to the
+ * loopback sink passed on to the network (only the proxy can stop them), everything else aborted. */
+async function newContext(options: BrowserContextOptions = {}) {
+  const ctx = await browser.newContext({ serviceWorkers: "block", ...options });
+  await ctx.route("**/*", async (r) => {
     const u = r.request().url();
     reached.push(u);
-    if (u.startsWith(sinkOrigin)) return r.continue();
-    if (u === JOB_URL) return r.fulfill({ contentType: "text/html", body: formFixture("greenhouse-captcha") });
+    if (new URL(u).port === sinkPort) return r.continue();
+    if (u === JOB_URL) return r.fulfill({ contentType: "text/html", body: formFixture(jobPage) });
     if (u === "https://boards.greenhouse.io/confirm" && r.request().method() === "POST") {
       posts.push(u);
-      return r.fulfill({ contentType: "text/html", body: formFixture("greenhouse-confirm") });
+      return r.fulfill({ contentType: "text/html", body: await onPost() });
     }
     return r.abort();
   });
@@ -71,8 +76,10 @@ const livePage = async (): Promise<Page> => contexts.at(-1)!.pages()[0];
 beforeAll(async () => {
   browser = await chromium.launch({ headless: true });
   sink = createServer((_, res) => { sinkHits++; res.end("ok"); });
+  sink.on("connection", () => sinkConnections++);
   await new Promise<void>((r) => sink.listen(0, "127.0.0.1", r));
-  sinkOrigin = `http://127.0.0.1:${(sink.address() as AddressInfo).port}/`;
+  sinkPort = String((sink.address() as AddressInfo).port);
+  sinkOrigin = `http://127.0.0.1:${sinkPort}/`;
   const lookup = async (host: string) => (host === "intranet.example.test" ? ["10.0.0.5"] : ["198.51.100.7"]);
   lv = await startLiveView({ port: 0, deps: { newContext, lookup } });
   await storeFile("cv/liveview-test.pdf", Buffer.from("%PDF-1.4 test cv"), "application/pdf");
@@ -86,19 +93,21 @@ afterEach(() => {
   for (const [k, v] of Object.entries(env)) v === undefined ? delete process.env[k] : (process.env[k] = v);
   posts = [];
   reached = [];
-  sinkHits = 0;
+  sinkHits = sinkConnections = 0;
+  jobPage = "greenhouse-captcha";
+  onPost = async () => formFixture("greenhouse-confirm");
   contexts = [];
 });
 
-let spec: Application["formSpec"];
+const specs = new Map<string, Application["formSpec"]>();
 async function fixtureSpec() {
-  if (spec) return spec;
+  if (specs.has(jobPage)) return specs.get(jobPage);
   const ctx = await newContext();
   const page = await ctx.newPage();
   await page.goto(JOB_URL);
-  spec = await greenhouse.readForm(page);
+  specs.set(jobPage, await greenhouse.readForm(page));
   await ctx.close();
-  return spec;
+  return specs.get(jobPage);
 }
 
 let seq = 0;
@@ -236,22 +245,79 @@ describe("live view", () => {
     expect(posts).toEqual([]);
   }, 60_000);
 
-  it("requests to loopback and private addresses are aborted", async () => {
+  it("requests to loopback and private addresses never leave the browser (egress proxy)", async () => {
     goLive();
     const { token } = await mkApp();
     const c = connect(token);
     await c.ready;
     const page = await livePage();
-    const port = new URL(sinkOrigin).port;
-    // https, so mixed-content blocking can't be what stops them; a public control shows requests do get through.
-    const targets = [`https://127.0.0.1:${port}/`, `https://localhost:${port}/`, "https://169.254.169.254/latest/meta-data/",
-      "https://[::1]/", "https://intranet.example.test/", "https://cdn.example.test/ok.js"];
-    await page.evaluate(async (us) => { await Promise.all(us.map((u) => fetch(u, { mode: "no-cors" }).catch(() => {}))); }, targets);
-    expect(reached).toContain("https://cdn.example.test/ok.js");
-    expect(reached.filter((u) => targets.slice(0, -1).includes(u))).toEqual([]);
-    expect(sinkHits).toBe(0);
+    // https, so mixed-content blocking can't be what stops them; the test's own route passes them on to the network.
+    await page.evaluate(async (port) => {
+      const urls = [`https://127.0.0.1:${port}/`, `https://localhost:${port}/`, `https://[::1]:${port}/`];
+      await Promise.all(urls.map((u) => fetch(u, { mode: "no-cors" }).catch(() => {})));
+      await new Promise((r) => { const w = new window.WebSocket(`wss://127.0.0.1:${port}/`); w.onerror = w.onclose = r; }); // window.: vitest rewrites the bare name to the ws import
+    }, sinkPort);
+    expect(reached.some((u) => u.includes(`:${sinkPort}/`))).toBe(true); // they did reach the network layer
+    expect(sinkConnections).toBe(0);
     c.ws.close();
     await c.closed;
+  }, 60_000);
+
+  it("a popup (target=_blank, window.open) doesn't crash anything; the session goes on", async () => {
+    goLive();
+    const { app, token } = await mkApp();
+    const c = connect(token);
+    await c.ready;
+    const page = await livePage();
+    // Popups need a real user gesture: these are the person's taps, relayed like any other.
+    await page.evaluate(() => {
+      const a = Object.assign(document.createElement("a"), { href: "https://boards.greenhouse.io/privacy", target: "_blank", id: "pp" });
+      const b = Object.assign(document.createElement("button"), { type: "button", id: "wo", onclick: () => window.open("https://evil.example/") });
+      a.textContent = "Privacy policy";
+      b.textContent = "Open";
+      for (const [el, top] of [[a, 60], [b, 100]] as const) {
+        el.setAttribute("style", `position:fixed;top:${top}px;left:8px`);
+        document.body.append(el);
+      }
+    });
+    for (const sel of ["#pp", "#wo"]) {
+      const box = (await page.locator(sel).boundingBox())!;
+      send(c, { type: "click", x: box.x + box.width / 2, y: box.y + box.height / 2 });
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(c.ws.readyState).toBe(WebSocket.OPEN);
+    expect((await get(app.id)).status).toBe("running");
+    expect(page.url()).toBe(JOB_URL);
+    c.ws.close();
+    // The form still shows after the person's taps; it is trusted as unsent once a tapped submit would have settled (30 s).
+    expect((await waitFor(() => get(app.id), (r) => r.status !== "running", 45_000)).status).toBe("needs_tap");
+  }, 60_000);
+
+  it("our submit ending unconfirmed is failed/unconfirmed at once, and the link is dead", async () => {
+    goLive();
+    jobPage = "greenhouse"; // no challenge showing: the bot clicks submit
+    onPost = async () => "<html><body><p>Something happened.</p></body></html>";
+    const { app, token } = await mkApp();
+    const c = connect(token);
+    expect(await c.closed).toBe(1000);
+    expect(posts).toHaveLength(1);
+    expect(c.texts.map((t) => JSON.parse(t).type)).not.toContain("ready");
+    expect(await get(app.id)).toMatchObject({ status: "failed", reason: "unconfirmed", tapToken: null });
+    expect(await connect(token).closed).toBe(4404);
+  }, 60_000);
+
+  it("the viewer closing while our submit is in flight waits for it: never back to needs_tap", async () => {
+    goLive();
+    jobPage = "greenhouse";
+    // The POST hangs, then the form comes back (e.g. a re-render): it may still have reached the employer.
+    onPost = async () => (await new Promise((r) => setTimeout(r, 3000)), formFixture("greenhouse"));
+    const { app, token } = await mkApp();
+    const c = connect(token);
+    await waitFor(async () => posts.length, (n) => n > 0);
+    c.ws.close();
+    const r = await waitFor(() => get(app.id), (r) => r.status !== "running", 45_000);
+    expect(r).toMatchObject({ status: "failed", reason: "unconfirmed", tapToken: null });
+    expect(posts).toHaveLength(1);
   }, 60_000);
 
   it("navigating off the ATS ends the session without sending the request", async () => {
@@ -267,8 +333,56 @@ describe("live view", () => {
     expect(reached).not.toContain("https://evil.example/");
   }, 60_000);
 
+  it("egress proxy: a redirect from an allowed origin to another loopback port is refused", async () => {
+    const hits: string[] = [];
+    const fixture = createServer((req, res) => {
+      hits.push(req.url ?? "");
+      if (req.url === "/") return res.writeHead(200, { "content-type": "text/html" }).end('<img src="/r?img"><iframe src="/r?frame"></iframe><script>fetch("/r?fetch").catch(() => {})</script>');
+      res.writeHead(302, { location: `${sinkOrigin}stolen` }).end();
+    });
+    await new Promise<void>((r) => fixture.listen(0, "127.0.0.1", r));
+    const origin = `127.0.0.1:${(fixture.address() as AddressInfo).port}`;
+    const proxy = await startEgressProxy({ allow: [origin] }); // test-only allowlist: exactly the fixture origin
+    const ctx = await browser.newContext({ proxy: { server: proxy.server, bypass: "<-loopback>" } });
+    try {
+      const page = await ctx.newPage();
+      await page.goto(`http://${origin}/`);
+      await waitFor(async () => hits.length, (n) => n >= 4, 5_000);
+      expect(hits).toEqual(expect.arrayContaining(["/", "/r?img", "/r?frame", "/r?fetch"]));
+      await new Promise((r) => setTimeout(r, 500));
+      expect(sinkHits).toBe(0);
+      expect(sinkConnections).toBe(0);
+    } finally {
+      await ctx.close();
+      await proxy.close();
+      await new Promise((r) => fixture.close(r));
+    }
+  }, 30_000);
+
+  it("egress proxy: CONNECT to a private address or name is refused; the allowed origin is not", async () => {
+    const lookup = async (h: string) => (h === "intranet.example.test" ? ["10.0.0.5"] : ["198.51.100.7"]);
+    const proxy = await startEgressProxy({ lookup, allow: [`127.0.0.1:${sinkPort}`] });
+    const { hostname, port } = new URL(proxy.server);
+    const connectStatus = (target: string) =>
+      new Promise<number>((resolve, reject) => {
+        const req = httpRequest({ host: hostname, port, method: "CONNECT", path: target });
+        req.on("connect", (res, socket) => { socket.destroy(); resolve(res.statusCode ?? 0); });
+        req.on("error", reject);
+        req.end();
+      });
+    try {
+      for (const t of ["10.0.0.5:443", "169.254.169.254:80", "[::1]:443", "[64:ff9b::a00:5]:443", `localhost:${sinkPort}`, "intranet.example.test:443", "db.railway.internal:5432", `127.0.0.2:${sinkPort}`]) {
+        expect(await connectStatus(t), t).toBe(403);
+      }
+      expect(sinkConnections).toBe(0);
+      expect(await connectStatus(`127.0.0.1:${sinkPort}`)).toBe(200);
+    } finally {
+      await proxy.close();
+    }
+  });
+
   it("isPrivateAddress covers loopback, private, link-local and metadata addresses", () => {
-    for (const a of ["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "::", "fd12::1", "fe80::1", "::ffff:127.0.0.1", "::ffff:7f00:1"]) {
+    for (const a of ["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "::", "fd12::1", "fe80::1", "::ffff:127.0.0.1", "::ffff:7f00:1", "::7f00:1", "64:ff9b::a00:1", "2002:a00:1::", "2001:0::1", "100::1"]) {
       expect(isPrivateAddress(a), a).toBe(true);
     }
     for (const a of ["198.51.100.7", "8.8.8.8", "2606:4700::1111"]) expect(isPrivateAddress(a), a).toBe(false);

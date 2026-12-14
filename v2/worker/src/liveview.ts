@@ -3,18 +3,18 @@
 // the page and relay that person's taps and keys. The URL's token is the only credential (R36), so it is never logged.
 import { lookup as dnsLookup } from "node:dns/promises";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createServer, type IncomingMessage } from "node:http";
-import { BlockList, isIP, type AddressInfo } from "node:net";
+import { createServer, request as httpRequest, type IncomingMessage } from "node:http";
+import { BlockList, connect as netConnect, isIP, type AddressInfo, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
-import type { BrowserContext, CDPSession, Page } from "playwright";
+import type { BrowserContext, BrowserContextOptions, CDPSession, Page } from "playwright";
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
 import { applications, db, transition, type Application, type ApplicationStatus } from "@cvbot/db";
 import { detectClosed, isLive } from "./adapters/common.ts";
 import { adapterFor } from "./adapters/index.ts";
-import type { Adapter, FormState } from "./adapters/types.ts";
+import type { Adapter, FormState, SubmitResult } from "./adapters/types.ts";
 import { getApplyBrowser, load, screenshot, waitForForm } from "./apply.ts";
 import { isAllowedApplyUrl } from "./feeds/url.ts";
 import { readFile } from "./render.ts";
@@ -29,6 +29,7 @@ const MAX_MESSAGES_PER_SECOND = 30;
 const MAX_BUFFERED = 2 * 1024 * 1024; // a slow phone skips frames instead of queueing them
 const VIEWPORT = { width: 1024, height: 1366 }; // portrait, so a phone shows the form at a readable size
 const TOKEN = /^[A-Za-z0-9_-]{43}$/; // 32 random bytes, base64url
+const MAX_QUEUED = 10; // input waiting to be dispatched; more is dropped
 const KEYS = ["Enter", "Tab", "Backspace", "Delete", "Escape", "Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"] as const;
 
 /** The only messages a viewer may send: coordinates are frame pixels (frames are viewport-sized, so CSS pixels). */
@@ -40,15 +41,18 @@ const Message = z.discriminatedUnion("type", [
 type Message = z.infer<typeof Message>;
 
 export type LiveDeps = {
-  /** A fresh context per session; the live view adds its own request guard to it. */
-  newContext: () => Promise<BrowserContext>;
-  /** Resolves a host name to its addresses (the request guard refuses any private one). */
+  /** A fresh context per session, created with `options` (the egress proxy); the live view adds its own route guard. */
+  newContext: (options: BrowserContextOptions) => Promise<BrowserContext>;
+  /** Resolves a host name to its addresses (the egress proxy refuses any private one). */
   lookup: (host: string) => Promise<string[]>;
+  /** Test only: "host:port" pairs the egress proxy lets through even though they are private (a local fixture). */
+  allow: string[];
 };
 const defaults: LiveDeps = {
-  newContext: async () =>
-    (await getApplyBrowser()).newContext({ viewport: VIEWPORT, serviceWorkers: "block", acceptDownloads: false }),
+  newContext: async (options) =>
+    (await getApplyBrowser()).newContext({ viewport: VIEWPORT, serviceWorkers: "block", acceptDownloads: false, ...options }),
   lookup: async (host) => (await dnsLookup(host, { all: true })).map((a) => a.address),
+  allow: [],
 };
 
 // R35: the user drives a real browser on our network, so nothing private is reachable from it.
@@ -58,8 +62,10 @@ for (const [net, bits] of [
   ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 3],
 ] as const) PRIVATE.addSubnet(net, bits, "ipv4");
 for (const [net, bits] of [
-  ["::", 127], // :: and ::1
-  ["fc00::", 7], ["fe80::", 10], ["ff00::", 8],
+  ["::", 96], // ::, ::1 and IPv4-compatible
+  ["64:ff9b::", 96], ["64:ff9b:1::", 48], // NAT64: could reach a private IPv4 address
+  ["100::", 64], ["2001::", 32], ["2002::", 16], // discard, Teredo, 6to4 (tunnel to embedded IPv4)
+  ["fc00::", 7], ["fec0::", 10], ["fe80::", 10], ["ff00::", 8],
 ] as const) PRIVATE.addSubnet(net, bits, "ipv6");
 
 /** True for loopback, private, CGNAT, link-local (cloud metadata), multicast and reserved addresses; BlockList also
@@ -69,22 +75,80 @@ export function isPrivateAddress(address: string): boolean {
   return v === 4 ? PRIVATE.check(address, "ipv4") : v === 6 ? PRIVATE.check(address, "ipv6") : false;
 }
 
+const localName = (h: string) => !h.includes(".") || /(?:^|\.)(?:localhost|internal|local)$/.test(h); // *.railway.internal
+
+export type EgressProxy = { server: string; close: () => Promise<void> };
+
 /**
- * A host is refused if it is a private literal, a local-only name, or resolves to any private address.
- * shortcut: Chromium resolves again on connect, so a DNS-rebinding host can still flip between our check and the
- * fetch; upgrade to an egress proxy or network policy that refuses private ranges if that matters.
+ * R35: an HTTP + CONNECT proxy every live-view request goes through. It resolves each host itself, refuses private,
+ * loopback, link-local (metadata), CGNAT and special-range addresses and local-only names, and connects to the exact
+ * address it checked. So redirects, subresources, WebSockets and DNS rebinding can't reach our network.
  */
-async function blockedHost(hostname: string, lookup: LiveDeps["lookup"]): Promise<boolean> {
-  const h = hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (isIP(h)) return isPrivateAddress(h);
-  if (!h.includes(".") || /(?:^|\.)(?:localhost|internal|local)$/.test(h)) return true; // incl. *.railway.internal
-  try {
-    const all = await lookup(h);
-    return all.length === 0 || all.some(isPrivateAddress);
-  } catch {
-    return true; // fail closed
+export async function startEgressProxy({ lookup = defaults.lookup, allow = [] }: Partial<Pick<LiveDeps, "lookup" | "allow">> = {}): Promise<EgressProxy> {
+  const sockets = new Set<Socket>();
+  /** The one address to connect to, or null when refused. */
+  async function resolve(host: string, port: number): Promise<string | null> {
+    const h = host.replace(/^\[|\]$/g, "").toLowerCase();
+    const addresses = isIP(h) ? [h] : await lookup(h).catch(() => [] as string[]);
+    if (allow.includes(`${h}:${port}`)) return addresses[0] ?? null;
+    if ((!isIP(h) && localName(h)) || !addresses.length || addresses.some(isPrivateAddress)) return null;
+    return addresses[0];
   }
+  const server = createServer(async (req, res) => {
+    // Plain http: the request line carries the absolute URL.
+    let u: URL;
+    try {
+      u = new URL(req.url ?? "");
+    } catch {
+      return void res.writeHead(400).end();
+    }
+    const port = Number(u.port || 80);
+    const ip = u.protocol === "http:" ? await resolve(u.hostname, port) : null;
+    if (!ip) return void res.writeHead(403).end();
+    const headers = { ...req.headers };
+    delete headers["proxy-connection"];
+    delete headers["proxy-authorization"];
+    const up = httpRequest({ host: ip, port, method: req.method, path: u.pathname + u.search, headers, setHost: false }, (r) => {
+      res.writeHead(r.statusCode ?? 502, r.headers);
+      r.pipe(res);
+    });
+    up.on("error", () => (res.headersSent ? res.destroy() : res.writeHead(502).end()));
+    req.pipe(up);
+  });
+  server.on("connect", async (req: IncomingMessage, client: Socket, head: Buffer) => {
+    client.on("error", () => {});
+    const m = /^(.+):(\d+)$/.exec(req.url ?? "");
+    const ip = m ? await resolve(m[1], Number(m[2])) : null;
+    if (!m || !ip) return void client.end("HTTP/1.1 403 Forbidden\r\n\r\n");
+    const up = netConnect(Number(m[2]), ip, () => {
+      client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+      if (head.length) up.write(head);
+      up.pipe(client);
+      client.pipe(up);
+    });
+    up.on("error", () => client.destroy());
+    client.on("close", () => up.destroy());
+  });
+  server.on("upgrade", (_req, socket: Socket) => socket.destroy()); // WebSockets come through CONNECT
+  server.on("connection", (s) => {
+    sockets.add(s);
+    s.on("close", () => sockets.delete(s));
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  return {
+    server: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    async close() {
+      for (const s of sockets) s.destroy();
+      await new Promise((r) => server.close(r));
+    },
+  };
 }
+
+/** A log line for an error that may be a database error: drizzle's message carries the query's parameters (the token). */
+const safe = (e: unknown) => {
+  const err = e as { name?: string; message?: string; cause?: { code?: string } };
+  return err?.name === "DrizzleQueryError" || err?.cause ? `${err.name ?? "error"} ${err.cause?.code ?? ""}`.trim() : err?.message?.split("\n")[0];
+};
 
 export type LiveView = { port: number; close: () => Promise<void> };
 
@@ -93,6 +157,9 @@ export async function startLiveView(
   { port = Number(process.env.LIVE_VIEW_PORT ?? 8081), deps = {} }: { port?: number; deps?: Partial<LiveDeps> } = {},
 ): Promise<LiveView> {
   const d = { ...defaults, ...deps };
+  const proxy = await startEgressProxy(d);
+  // <-loopback>: Chromium otherwise sends localhost and 127.0.0.1 around the proxy.
+  const contextOptions: BrowserContextOptions = { proxy: { server: proxy.server, bypass: "<-loopback>" } };
   const sessions = new Set<(why: string) => Promise<void>>();
   let slots = 0;
   let closing = false;
@@ -120,9 +187,9 @@ export async function startLiveView(
       if (!pending) return ws.close(4404);
       // R34: one session per application; the conditional transition is the lock.
       if (app.status === "running" || !(await transition(app.id, ["needs_tap"], "running"))) return ws.close(4409);
-      await liveSession(ws, app, d, sessions);
+      await liveSession(ws, app, () => d.newContext(contextOptions), sessions);
     } catch (e) {
-      console.error("live view: connect failed", e);
+      console.error("live view: connect failed:", safe(e)); // never the error itself: it would carry the token
       ws.close(1011);
     } finally {
       slots--;
@@ -137,18 +204,18 @@ export async function startLiveView(
       await Promise.allSettled([...sessions].map((end) => end("shutdown")));
       wss.close();
       await new Promise((r) => server.close(r));
+      await proxy.close();
     },
   };
 }
 
 /** Runs one session to its end; never leaves the row `running` unless the database itself fails (then the sweep does). */
-function liveSession(ws: WebSocket, app: Application, d: LiveDeps, sessions: Set<(why: string) => Promise<void>>): Promise<void> {
+function liveSession(ws: WebSocket, app: Application, newContext: () => Promise<BrowserContext>, sessions: Set<(why: string) => Promise<void>>): Promise<void> {
   const live = isLive(); // R33: dry run fills and streams, relays no input and never clicks submit
   const started = Date.now();
   const spent = { tapToken: null, tapExpiresAt: null }; // single use: cleared on every end but needs_tap
   const out = (to: ApplicationStatus, patch: Parameters<typeof transition>[3] = {}) => transition(app.id, ["running"], to, patch);
   const send = (m: object) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m));
-  const hosts = new Map<string, Promise<boolean>>();
   let ctx: BrowserContext | undefined;
   let page: Page | undefined;
   let cdp: CDPSession | undefined;
@@ -161,7 +228,8 @@ function liveSession(ws: WebSocket, app: Application, d: LiveDeps, sessions: Set
   let lastState: FormState = "gone";
   let lastStateAt = 0;
   let lastActive = started; // for the idle limit
-  let lastTap = 0; // the person's last relayed input; our own submit click has settled before input is relayed
+  let lastTap = 0; // when the person's last input was dispatched; our own submit click has settled before that
+  let submitting: Promise<SubmitResult> | undefined; // our own submit click and its wait (bounded by submitForm)
   let ending: Promise<void> | undefined;
   let finished!: () => void;
   const done = new Promise<void>((r) => (finished = r));
@@ -177,6 +245,10 @@ function liveSession(ws: WebSocket, app: Application, d: LiveDeps, sessions: Set
     clearInterval(timer);
     try {
       if (settled) return;
+      // Our submit may be in flight: its own result decides first, as in runSubmit (R18/R21).
+      const sent = await submitting;
+      if (sent?.kind === "unconfirmed") return void (await out("failed", { ...spent, reason: "unconfirmed" }));
+      if (sent?.kind === "confirmed") known = "confirmed";
       let s = known ?? (await state());
       // A form still showing just after a tap may be a submit in flight: let it settle before calling it unsent.
       while (!known && live && s === "form" && Date.now() - lastTap < SETTLE_MS) {
@@ -194,7 +266,7 @@ function liveSession(ws: WebSocket, app: Application, d: LiveDeps, sessions: Set
         else await out("skipped", { ...spent, reason: "tap-expired" });
       } else await out("failed", { ...spent, reason: "unconfirmed" }); // R21: it may have gone through; never re-queued
     } catch (e) {
-      console.error(`live view ${app.id}: ending (${why}) failed`, e);
+      console.error(`live view ${app.id}: ending (${why}) failed:`, safe(e));
     } finally {
       if (ws.readyState === ws.OPEN) ws.close(1000);
       await ctx?.close().catch(() => {});
@@ -208,6 +280,7 @@ function liveSession(ws: WebSocket, app: Application, d: LiveDeps, sessions: Set
   let windowStart = 0;
   let count = 0;
   let chain = Promise.resolve();
+  let queued = 0;
   ws.on("close", () => void end("closed by the viewer"));
   ws.on("message", (data, binary) => {
     if (!ready || ending || !live || binary) return;
@@ -222,12 +295,15 @@ function liveSession(ws: WebSocket, app: Application, d: LiveDeps, sessions: Set
     } catch {
       return;
     }
-    lastActive = lastTap = now;
-    chain = chain.then(() => dispatch(m)).catch(() => {});
+    if (queued >= MAX_QUEUED) return;
+    queued++;
+    lastActive = now;
+    chain = chain.then(() => dispatch(m)).catch(() => {}).finally(() => queued--);
   });
 
   async function dispatch(m: Message) {
     if (!page || !cdp || ending) return;
+    lastTap = Date.now();
     if (m.type === "key") return page.keyboard.press(m.key); // Input.dispatchKeyEvent, with the key's codes filled in
     if (m.type === "type") return page.keyboard.type(m.text);
     const vp = page.viewportSize() ?? VIEWPORT;
@@ -255,30 +331,25 @@ function liveSession(ws: WebSocket, app: Application, d: LiveDeps, sessions: Set
     }
   }
 
+  // R35: the page itself never leaves the ATS (the request is not sent). Addresses are the egress proxy's job.
   async function guard(c: BrowserContext) {
-    const blocked = (host: string) => {
-      let b = hosts.get(host);
-      if (!b) hosts.set(host, (b = blockedHost(host, d.lookup)));
-      return b;
-    };
     await c.route("**/*", async (route) => {
-      const req = route.request();
-      let u: URL;
       try {
-        u = new URL(req.url());
+        const req = route.request();
+        let frame;
+        try {
+          frame = req.frame();
+        } catch {
+          return await route.abort(); // a popup's first navigation has no frame yet; the popup itself is closed
+        }
+        if (req.isNavigationRequest() && frame === page?.mainFrame() && !isAllowedApplyUrl(req.url())) {
+          leftAts();
+          return await route.abort();
+        }
+        await route.fallback();
       } catch {
-        return route.abort();
+        await route.abort().catch(() => {});
       }
-      // R35: the page itself never leaves the ATS; the request is not sent.
-      if (req.isNavigationRequest() && req.frame().parentFrame() === null && !isAllowedApplyUrl(u.href)) {
-        leftAts();
-        return route.abort();
-      }
-      return (await blocked(u.hostname)) ? route.abort("addressunreachable") : route.fallback();
-    });
-    await c.routeWebSocket(/.*/, async (w) => {
-      if (await blocked(new URL(w.url()).hostname)) return w.close();
-      w.connectToServer();
     });
   }
 
@@ -293,10 +364,12 @@ function liveSession(ws: WebSocket, app: Application, d: LiveDeps, sessions: Set
       const cvPath = join(dir, "cv.pdf");
       await writeFile(cvPath, await readFile(app.cvPdfKey));
 
-      ctx = await d.newContext();
+      ctx = await newContext();
       await guard(ctx);
       page = await ctx.newPage();
       ctx.on("page", (p) => void p.close().catch(() => {})); // popups and new tabs: the person drives this page only
+      page.on("filechooser", () => {}); // handled, so no native dialog opens on Xvfb; only the CV is ever uploaded
+      page.on("crash", () => void end("crash"));
       page.on("framenavigated", (f) => {
         if (f === page?.mainFrame() && !isAllowedApplyUrl(f.url())) leftAts();
       });
@@ -322,10 +395,13 @@ function liveSession(ws: WebSocket, app: Application, d: LiveDeps, sessions: Set
         return void end("form changed");
       }
       await adapter.fill(page, spec, app.content, r.profile.data, cvPath);
+      if (ending) return;
       if (live) {
         // Clicks submit unless a challenge already shows (then the person completes it and presses submit).
         submittable = true;
-        if ((await adapter.submit(page)).kind === "confirmed") return void end("confirmed", "confirmed");
+        submitting = adapter.submit(page).catch((): SubmitResult => ({ kind: "unconfirmed" })); // may have clicked
+        const sent = await submitting;
+        if (sent.kind === "confirmed" || sent.kind === "unconfirmed") return void end(`submit ${sent.kind}`);
       }
       if (ending) return;
       ready = true;
@@ -334,7 +410,7 @@ function liveSession(ws: WebSocket, app: Application, d: LiveDeps, sessions: Set
       send({ type: "ready" });
       timer = setInterval(() => void tick(), POLL_MS);
     } catch (e) {
-      if (!ending) console.error(`live view ${app.id}`, e);
+      if (!ending) console.error(`live view ${app.id}:`, safe(e));
       await end("error");
     }
   })();
