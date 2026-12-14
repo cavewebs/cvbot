@@ -11,6 +11,7 @@ export class UnreadableCv extends Error {
 const MIN_CHARS = 200;
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
+type Stream = { on(e: string, cb: (a: never) => void): Stream; pause(): void; resume(): void };
 const MAX_FILE = 10 * 1024 * 1024;
 const MAX_UNZIPPED = 50 * 1024 * 1024;
 const MAX_PAGES = 20;
@@ -36,12 +37,16 @@ async function pdfText(file: Buffer) {
 async function docxText(file: Buffer) {
   const zip = await JSZip.loadAsync(file);
   let total = 0;
-  // _data.uncompressedSize is the zip header's declared size (jszip internal, no public API)
-  zip.forEach((_, f) => { total += (f as unknown as { _data?: { uncompressedSize?: number } })._data?.uncompressedSize ?? 0; });
-  if (total > MAX_UNZIPPED) throw new UnreadableCv("CV file expands too large");
+  // Count real inflated bytes: declared sizes in zip headers can lie.
+  for (const f of Object.values(zip.files)) if (!f.dir)
+    await new Promise<void>((res, rej) => {
+      // internalStream is public in jszip but missing from its typings
+      const s = (f as unknown as { internalStream(t: "uint8array"): Stream }).internalStream("uint8array");
+      s.on("data", ((c: Uint8Array) => { total += c.length; if (total > MAX_UNZIPPED) { s.pause(); rej(new UnreadableCv("CV file expands too large")); } }) as (a: never) => void);
+      s.on("error", rej); s.on("end", () => res()); s.resume();
+    });
   return (await mammoth.extractRawText({ buffer: file })).value;
 }
-
 
 const SYSTEM = `You extract a structured profile from CV text.
 Copy facts only, exactly as written in the CV. Leave any field you cannot find empty (omit it, or use an empty list). Never infer, guess or complete dates: if a date is not stated, leave it out. Do not add employers, titles, degrees, certifications or skills that are not in the text. Write dates as they appear, preferably YYYY-MM when the month is given, else YYYY. A current role has no end date.`;

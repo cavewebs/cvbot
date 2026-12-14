@@ -32,6 +32,16 @@ describe("bounded and typed failures", () => {
     expect(buf.length).toBeLessThan(10 * 1024 * 1024);
     await expect(extractText(buf, DOCX)).rejects.toBeInstanceOf(UnreadableCv);
   });
+  it("rejects a docx whose headers lie about uncompressed size", async () => {
+    const z = new JSZip();
+    z.file("word/document.xml", Buffer.alloc(51 * 1024 * 1024, 65));
+    const buf = await z.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+    for (let i = 0; i < buf.length - 30; i++) {
+      if (buf.readUInt32LE(i) === 0x02014b50) buf.writeUInt32LE(100, i + 24); // central header
+      else if (buf.readUInt32LE(i) === 0x04034b50) buf.writeUInt32LE(100, i + 22); // local header
+    }
+    await expect(extractText(buf, DOCX)).rejects.toThrow("expands too large");
+  });
   it("many-page blank pdf is still unreadable (no page markers)", async () => {
     const n = 15;
     const kids = Array.from({ length: n }, (_, i) => `${3 + i} 0 R`).join(" ");
