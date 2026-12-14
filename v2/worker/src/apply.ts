@@ -18,7 +18,7 @@ import {
 } from "@cvbot/db";
 import type { AppContent, FormField, FormSpec } from "@cvbot/db/src/types.ts";
 import { detectClosed, MissingAnswer } from "./adapters/common.ts";
-import { greenhouse } from "./adapters/greenhouse.ts";
+import { adapterFor } from "./adapters/index.ts";
 import type { Adapter, AtsKind } from "./adapters/types.ts";
 import { isAllowedApplyUrl } from "./feeds/url.ts";
 import { isConsentField, normaliseQuestion, prepareContent } from "./tailor.ts";
@@ -37,8 +37,6 @@ export type ApplyDeps = {
   onChallenge: (appId: string) => Promise<void>;
   sleep: (ms: number) => Promise<void>;
 };
-
-const ADAPTERS: Partial<Record<AtsKind, Adapter>> = { greenhouse }; // Task 12 adds lever and ashby
 
 // A separate headed browser for employer pages (Xvfb in Docker); render.ts's headless one is for PDFs only.
 let applyBrowser: Promise<Browser> | undefined;
@@ -62,7 +60,7 @@ function assertOnAts(page: Page) {
 }
 
 const defaults: ApplyDeps = {
-  adapterFor: (kind) => ADAPTERS[kind] ?? null,
+  adapterFor,
   async openPage(url) {
     if (!isAllowedApplyUrl(url)) throw new BadUrl(url); // defence in depth: never browse anywhere else
     const ctx = await (await getApplyBrowser()).newContext(); // one context per session
@@ -70,6 +68,8 @@ const defaults: ApplyDeps = {
       const page = await ctx.newPage();
       const response = await page.goto(url, { waitUntil: "load" });
       if (!isAllowedApplyUrl(page.url())) throw new BadUrl(page.url()); // redirected off the ATS; ctx closed below
+      // Ashby renders its form after load; detectClosed reads a page with no file input as closed.
+      await page.locator("input[type=file]").first().waitFor({ state: "attached", timeout: 15_000 }).catch(() => {});
       return { page, response, close: () => ctx.close() };
     } catch (e) {
       await ctx.close();

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<!-- Hand-built (R6) from the live markup of jobs.lever.co/palantir/6ed76ce8-4156-4b60-b120-403538bd66cd/apply
+     (read-only GET, 2026-12-14): form, class names, names, the ✱ marker, cards[<uuid>][fieldN], the comments
+     textarea and the hCaptcha submit flow are copied; option lists are trimmed and the live scripts/assets dropped.
+     The EEO section is not on that posting; it follows Lever's US EEO markup (eeo[gender|race|veteran]). -->
+<html lang="en">
+<head><meta charset="utf-8"><title>Palantir Technologies - Forward Deployed Software Engineer</title></head>
+<body>
+<div class="content-wrapper posting-page">
+  <div class="posting-headline"><h2>Forward Deployed Software Engineer</h2></div>
+  <div class="section page-centered"><p>Thank you for applying to Palantir: we read every application.</p></div>
+  <form id="application-form" enctype="multipart/form-data" method="POST">
+    <div class="section page-centered application-form"><h4>Submit your application</h4><ul>
+      <li class="application-question resume"><label><div class="application-label">Resume/CV <span class="required">✱</span></div><div class="application-field"><a href="#" class="postings-btn template-btn-utility visible-resume-upload"><span class="filename"></span><span class="default-label">ATTACH RESUME/CV</span><input class="application-file-input invisible-resume-upload" data-qa="input-resume" id="resume-upload-input" name="resume" tabindex="-1" type="file" style="opacity:0;position:absolute;width:1px"></a><span class="resume-upload-failure" hidden><div class="resume-upload-label">Couldn't auto-read resume.</div></span></div></label></li>
+      <li class="application-question"><label><div class="application-label">Full name<span class="required">✱</span></div><div class="application-field"><input type="text" data-qa="name-input" name="name" required></div></label></li>
+      <li class="application-question"><label><div class="application-label">Email<span class="required">✱</span></div><div class="application-field"><input name="email" data-qa="email-input" type="email" required></div></label></li>
+      <li class="application-question"><label><div class="application-label">Phone </div><div class="application-field"><input type="text" data-qa="phone-input" name="phone"></div></label></li>
+      <li class="application-question" data-qa="structured-contact-location-question"><label><div class="application-label">Current location <span class="required" data-qa="SCL-question-required-asterisk">✱</span></div><div class="application-field"><input class="location-input" data-qa="location-input" id="location-input" type="text" maxlength="100" name="location" required><input id="selected-location" type="hidden" name="selectedLocation"></div></label></li>
+      <li class="application-question"><label><div class="application-label">Current company </div><div class="application-field"><input type="text" data-qa="org-input" name="org"></div></label></li>
+    </ul></div>
+    <div class="section page-centered application-form"><h4>Links</h4><ul>
+      <li class="application-question"><label><div class="application-label">LinkedIn URL</div><div class="application-field"><input type="text" name="urls[LinkedIn]"></div></label></li>
+      <li class="application-question"><label><div class="application-label">GitHub URL</div><div class="application-field"><input type="text" name="urls[GitHub]"></div></label></li>
+    </ul></div>
+    <div class="section page-centered application-form" data-qa="additional-cards"><h4 data-qa="card-name">Supplementary Questions</h4><input type="hidden" value="{}" name="cards[a69a985a-eae9-4c14-90fb-b5a4b891523e][baseTemplate]"><ul>
+      <li class="application-question custom-question"><div><div class="application-label full-width multiple-select"><div class="text">Language Skill(s) (Check all that apply)<span class="required">✱</span></div></div><div class="application-field full-width required-field"><ul data-qa="checkboxes">
+        <li><label><input type="checkbox" name="cards[a69a985a-eae9-4c14-90fb-b5a4b891523e][field0]" value="English (ENG)" /><span class="application-answer-alternative">English (ENG)</span></label></li>
+        <li><label><input type="checkbox" name="cards[a69a985a-eae9-4c14-90fb-b5a4b891523e][field0]" value="Spanish (SPA)" /><span class="application-answer-alternative">Spanish (SPA)</span></label></li>
+        <li><label><input type="checkbox" name="cards[a69a985a-eae9-4c14-90fb-b5a4b891523e][field0]" value="Choose not to disclose" /><span class="application-answer-alternative">Choose not to disclose</span></label></li>
+      </ul></div></div></li>
+      <li class="application-question custom-question"><div><div class="application-label full-width text"><div class="text">Preferred Name | What would you like us to call you?</div></div><div class="application-field full-width"><input class="card-field-input" type="text" placeholder="Type your response" value="" name="cards[a69a985a-eae9-4c14-90fb-b5a4b891523e][field1]" /></div></div></li>
+    </ul></div>
+    <div class="section page-centered application-form" data-qa="additional-cards"><h4 data-qa="card-name">Work Authorization</h4><input type="hidden" value="{}" name="cards[1c719ca9-5069-4afe-9e82-39ca420e0edb][baseTemplate]"><ul>
+      <li class="application-question custom-question"><div><div class="application-label full-width multiple-choice"><div class="text">Are you legally authorized to work in the country for which you are applying?<span class="required">✱</span></div></div><div class="application-field full-width required-field"><ul data-qa="multiple-choice">
+        <li><label><input type="radio" name="cards[1c719ca9-5069-4afe-9e82-39ca420e0edb][field0]" value="Yes" required="required" /><span class="application-answer-alternative">Yes</span></label></li>
+        <li><label><input type="radio" name="cards[1c719ca9-5069-4afe-9e82-39ca420e0edb][field0]" value="No" required="required" /><span class="application-answer-alternative">No</span></label></li>
+      </ul></div></div></li>
+    </ul></div>
+    <div class="section page-centered application-form" data-qa="additional-cards"><h4 data-qa="card-name">University</h4><input type="hidden" value="{}" name="cards[3da58b41-acf5-40a1-945e-c7f047ef8050][baseTemplate]"><ul>
+      <li class="application-question custom-question"><div><div class="application-label full-width dropdown"><div class="text">Which university are you currently attending or did you last attend?<span class="required">✱</span></div></div><div class="application-field full-width required-field"><div class="application-dropdown"><select name="cards[3da58b41-acf5-40a1-945e-c7f047ef8050][field0]" required><option value="">Select ...</option><option value="Trinity College Dublin">Trinity College Dublin</option><option value="University of Cambridge">University of Cambridge</option><option value="Other (School Not Listed)">Other (School Not Listed)</option></select></div></div></div></li>
+    </ul></div>
+    <div class="section page-centered application-form" data-qa="additional-cards"><h4 data-qa="card-name">Additional Questions</h4><input type="hidden" value="{}" name="cards[ce72d538-c9ad-41f3-8e9a-618d40c82e3a][baseTemplate]"><ul>
+      <li class="application-question custom-question"><div><div class="application-label full-width textarea"><div class="text">Why do you want to work at Palantir?</div></div><div class="application-field full-width"><textarea class="card-field-input" name="cards[ce72d538-c9ad-41f3-8e9a-618d40c82e3a][field0]"></textarea></div></div></li>
+    </ul></div>
+    <div class="section page-centered application-form"><label for="additional-information"><h4>Additional information</h4></label><div class="application-additional"><textarea placeholder="Add a cover letter or anything else you want to share." name="comments" id="additional-information"></textarea></div></div>
+    <div class="section page-centered application-form" data-qa="eeo-section"><h4>U.S. Equal Employment Opportunity information (Completion is voluntary and will not subject you to adverse treatment)</h4><ul>
+      <li class="application-question"><label><div class="application-label">Gender</div><div class="application-field"><select name="eeo[gender]"><option value="">Select ...</option><option value="Male">Male</option><option value="Female">Female</option><option value="Decline to self-identify">Decline to self-identify</option></select></div></label></li>
+      <li class="application-question"><label><div class="application-label">Veteran status</div><div class="application-field"><select name="eeo[veteran]"><option value="">Select ...</option><option value="I am a veteran">I am a veteran</option><option value="I am not a veteran">I am not a veteran</option><option value="Decline to self-identify">Decline to self-identify</option></select></div></label></li>
+    </ul></div>
+    <input type="hidden" name="accountId" value="b8300af6-ed1c-4d0b-8956-cee7839555b9"><input type="hidden" name="origin"><input type="hidden" name="timezone" id="applicant-timezone" value="">
+    <input id="hcaptchaResponseInput" type="hidden" name="h-captcha-response" value=""><button id="hcaptchaSubmitBtn" type="submit" class="hidden" hidden></button>
+    <div id="h-captcha" class="h-captcha" data-sitekey="e33f87f8-88ec-4e1a-9a13-df9bbb1d8120"></div>
+    <div class="section page-centered application-form last-section-apply"><button id="btn-submit" type="button" class="postings-btn template-btn-submit black" data-qa="btn-submit">Submit application</button></div>
+  </form>
+</div>
+<script>
+  // Stand-in for Lever's flow: #btn-submit runs invisible hCaptcha, which either passes (the hidden submit button
+  // posts the form) or shows a challenge. Tests set window.hcaptchaChallenge to get the challenge.
+  document.getElementById("btn-submit").addEventListener("click", () => {
+    if (window.hcaptchaChallenge) {
+      const f = document.createElement("iframe");
+      f.src = "https://newassets.hcaptcha.com/captcha/v1/abc/static/hcaptcha.html#frame=challenge";
+      f.style.cssText = "width:400px;height:600px;border:0";
+      document.body.append(f);
+      return;
+    }
+    document.getElementById("application-form").requestSubmit(document.getElementById("hcaptchaSubmitBtn"));
+  });
+</script>
+</body>
+</html>

@@ -45,12 +45,26 @@ export async function detectClosed(page: Page, response?: Response | null): Prom
 
 /** Form text is untrusted: plain text, whitespace collapsed, trimmed, capped at 500 chars. */
 const clean = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, 500);
-const cleanLabel = (s: string) => clean(s.replace(/\s+/g, " ").trim().replace(/\s*\*$/, ""));
+const cleanLabel = (s: string) => clean(s.replace(/\s+/g, " ").trim().replace(/\s*[*✱]$/, "")); // Lever marks required with ✱
 
 const q = (s: string) => s.replace(/["\\]/g, "\\$&");
-const byId = (scope: Locator, id: string) => scope.locator(`[id="${q(id)}"]`);
+/** A field id is the element's id; an element without one is keyed `name:<name>` (Lever's inputs have no ids). */
+const byId = (scope: Locator, id: string) =>
+  scope.locator(id.startsWith("name:") ? `[name="${q(id.slice(5))}"]` : `[id="${q(id)}"]`);
+const CHOICE = ":is([type=radio], [type=checkbox])";
 /** Inputs of a radio/checkbox group: inside the fieldset with that id, or sharing that name. */
-const groupInputs = (scope: Locator, id: string) => scope.locator(`[id="${q(id)}"] input, input[name="${q(id)}"]`);
+const groupInputs = (scope: Locator, id: string) =>
+  scope.locator(
+    id.startsWith("name:")
+      ? `input${CHOICE}[name="${q(id.slice(5))}"]`
+      : `[id="${q(id)}"] input${CHOICE}, input${CHOICE}[name="${q(id)}"]`,
+  );
+/** The buttons of a Yes/No pair (Ashby): inside the element with that id, or beside the label for it. */
+const yesNoButtons = (scope: Locator, id: string) =>
+  scope.locator(`[id="${q(id)}"] > button, :has(> label[for="${q(id)}"]) button`);
+const isPressed = (b: Element) =>
+  ["aria-pressed", "aria-checked", "aria-selected"].some((a) => b.getAttribute(a) === "true") ||
+  /(?:^|[\s_-])(?:active|selected)(?:$|[\s_-])/i.test(b.className); // "_active_x2", not "_inactive_"
 
 /** Opens a combobox and returns its listbox: the one aria-controls names, else the nearest one. */
 async function openListbox(box: Locator): Promise<Locator> {
@@ -63,40 +77,68 @@ async function openListbox(box: Locator): Promise<Locator> {
   return list;
 }
 
-/** Reads native controls and ARIA comboboxes in `scope` (a form). Radios/checkboxes in a fieldset[id] are one field. */
-export async function readFields(scope: Locator): Promise<FormField[]> {
-  const raw = await scope.evaluate((form) => {
+/**
+ * Reads native controls, ARIA comboboxes and Yes/No button pairs in `scope` (a form). Radios/checkboxes in a
+ * fieldset[id], or sharing a name, are one field. `questionLabel` is a selector for a question's label element, looked
+ * up in the nearest ancestor that has one, when the control has no label of its own (Lever's custom questions).
+ */
+export async function readFields(scope: Locator, { questionLabel = "" }: { questionLabel?: string } = {}): Promise<FormField[]> {
+  const raw = await scope.evaluate((form, sel) => {
     type Raw = { id: string; label: string; type: string; options?: string[]; required: boolean };
     const text = (el: Element | null | undefined) => el?.textContent ?? "";
     const byIds = (ids: string | null) => (ids ?? "").split(/\s+/).map((i) => text(document.getElementById(i))).join(" ");
+    const question = (el: Element) => {
+      if (sel) for (let a = el.parentElement; a && a !== form; a = a.parentElement) {
+        const l = a.querySelector(sel);
+        if (l) return text(l);
+      }
+      return "";
+    };
     const labelOf = (el: Element): string => {
       if (el.getAttribute("aria-labelledby")) return byIds(el.getAttribute("aria-labelledby"));
       const group = el.closest("[role=group][aria-labelledby]");
       if (group) return byIds(group.getAttribute("aria-labelledby"));
       const forLabel = el.id && form.querySelector(`label[for="${CSS.escape(el.id)}"]`);
-      return forLabel ? text(forLabel) : el.getAttribute("aria-label") ?? text(el.closest("label"));
+      return forLabel ? text(forLabel) : el.getAttribute("aria-label") ?? (question(el) || text(el.closest("label")));
     };
+    const starred = (label: string) => /[*✱]\s*$/.test(label.trim());
     const req = (el: Element, label: string) =>
       (el as HTMLInputElement).required ||
       el.getAttribute("aria-required") === "true" ||
       el.closest("[aria-required=true]") !== null ||
-      /\*\s*$/.test(label.trim());
+      starred(label);
     const out: Raw[] = [];
     const groups = new Map<string, Raw>();
-    for (const el of form.querySelectorAll("input, textarea, select")) {
+    for (const el of form.querySelectorAll("input, textarea, select, button")) {
       const input = el as HTMLInputElement;
+      if (el.tagName === "BUTTON") {
+        // A Yes/No pair of buttons (Ashby) is a radio field, keyed by its container's id or its label's `for`.
+        const box = el.parentElement!;
+        const pair = [...box.children].filter((c) => c.tagName === "BUTTON");
+        if (pair[0] !== el || pair.map((b) => text(b).trim()).join("|") !== "Yes|No") continue;
+        if (!el.checkVisibility({ visibilityProperty: true })) continue;
+        const lab = (box.id && form.querySelector(`label[for="${CSS.escape(box.id)}"]`)) ||
+          box.parentElement?.querySelector(":scope > label[for]");
+        const id = box.id || lab?.getAttribute("for");
+        if (!id) continue;
+        const label = lab ? text(lab) : labelOf(box);
+        const required = req(box, label) || /required/i.test(lab?.className ?? ""); // Ashby: a class, star drawn by CSS
+        out.push({ id, label, type: "radio", options: ["Yes", "No"], required });
+        continue;
+      }
       const t = el.tagName === "INPUT" ? input.type : el.tagName.toLowerCase();
       if (["hidden", "submit", "button", "reset", "image"].includes(t)) continue;
       // File inputs are often visually hidden behind an "Attach" button; anything else hidden is not a field.
       if (t !== "file" && !el.checkVisibility({ visibilityProperty: true })) continue;
-      if ((t === "radio" || t === "checkbox") && (el.closest("fieldset[id]") || t === "radio")) {
+      const named = (n: string) => form.querySelectorAll(`input[type=checkbox][name="${CSS.escape(n)}"]`).length > 1;
+      if ((t === "radio" || t === "checkbox") && (el.closest("fieldset[id]") || t === "radio" || (!el.id && input.name && named(input.name)))) {
         const fs = el.closest("fieldset[id]");
-        const id = fs?.id || input.name;
+        const id = fs?.id || (input.name && `name:${input.name}`);
         if (!id) continue;
         let g = groups.get(id);
         if (!g) {
           const label = fs ? text(fs.querySelector("legend")) : labelOf(el);
-          g = { id, label, type: t, options: [], required: fs ? req(fs, label) : false };
+          g = { id, label, type: t, options: [], required: fs ? req(fs, label) : starred(label) };
           groups.set(id, g);
           out.push(g);
         }
@@ -104,7 +146,8 @@ export async function readFields(scope: Locator): Promise<FormField[]> {
         g.required ||= input.required;
         continue;
       }
-      if (!el.id) continue;
+      const id = el.id || (input.name && `name:${input.name}`);
+      if (!id) continue;
       const label = labelOf(el);
       const combo = el.getAttribute("role") === "combobox";
       const type = combo
@@ -116,10 +159,10 @@ export async function readFields(scope: Locator): Promise<FormField[]> {
         t === "select" ? [...(el as HTMLSelectElement).options].filter((o) => o.value !== "").map((o) => o.text)
         : combo ? [] // read below by opening the menu
         : undefined;
-      out.push({ id: el.id, label, type, ...(options && { options }), required: req(el, label) });
+      out.push({ id, label, type, ...(options && { options }), required: req(el, label) });
     }
     return out;
-  });
+  }, questionLabel);
   const fields: FormField[] = [];
   for (const f of raw) {
     let options = f.options;
@@ -178,6 +221,14 @@ export async function fillField(scope: Locator, f: FormField, value: string, all
     for (const i of await groupInputs(scope, f.id).all()) {
       const label = await i.evaluate((e: HTMLInputElement) => e.closest("label")?.textContent || e.value);
       if (clean(label) === value) return i.check();
+    }
+    if (f.type === "radio") {
+      for (const b of await yesNoButtons(scope, f.id).all()) {
+        if (clean(await b.innerText()) !== value) continue;
+        await b.click();
+        if (await b.evaluate(isPressed)) return;
+        throw new Error(`${f.id}: "${value}" did not stay selected`);
+      }
     }
     throw new Error(`no option "${value}" for ${f.id}`);
   }

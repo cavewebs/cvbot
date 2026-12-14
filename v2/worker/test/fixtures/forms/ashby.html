@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<!-- Hand-built (R6): jobs.ashbyhq.com/<org>/<id>/application ships an empty React shell and fetches the form by a
+     GraphQL POST (checked read-only, 2026-12-14, jobs.ashbyhq.com/Ashby/7458d4e9-.../application), so no saved copy
+     works offline. Built from Ashby's public form hooks (ashby-application-form-container, -field-entry,
+     -question-title, -submit-button, -success-container), system field ids (_systemfield_name/_email/_resume),
+     UUID-keyed custom questions, Yes/No as two buttons, a react-style combobox, and a client-side submit. The exact
+     selected-state attribute of Ashby's Yes/No buttons is not verified. -->
+<html lang="en">
+<head><meta charset="utf-8"><title>Product Engineer @ Ashby</title></head>
+<body>
+<div class="ashby-job-posting-right-pane">
+  <div class="ashby-job-posting-heading"><h1>Product Engineer</h1><p>Thanks for applying! We read every application.</p></div>
+  <div class="ashby-application-form-container">
+    <div class="ashby-application-form-section-container">
+      <div class="ashby-application-form-field-entry">
+        <label class="ashby-application-form-question-title _required_q1" for="_systemfield_name">Name</label>
+        <input id="_systemfield_name" name="_systemfield_name" type="text" required placeholder="Type here..."></div>
+      <div class="ashby-application-form-field-entry">
+        <label class="ashby-application-form-question-title _required_q1" for="_systemfield_email">Email</label>
+        <input id="_systemfield_email" name="_systemfield_email" type="email" required placeholder="hello@example.com..."></div>
+      <div class="ashby-application-form-field-entry">
+        <label class="ashby-application-form-question-title _required_q1" for="_systemfield_resume">Resume</label>
+        <div class="_fileInput_x"><button type="button">Upload File</button>
+          <input id="_systemfield_resume" name="_systemfield_resume" type="file" required style="display:none"></div></div>
+      <div class="ashby-application-form-field-entry">
+        <label class="ashby-application-form-question-title" for="9b1f6c2e-0d4a-4c51-8f3e-2a7d5b6c1e90">LinkedIn Profile</label>
+        <input id="9b1f6c2e-0d4a-4c51-8f3e-2a7d5b6c1e90" name="9b1f6c2e-0d4a-4c51-8f3e-2a7d5b6c1e90" type="text" placeholder="Type here..."></div>
+      <div class="ashby-application-form-field-entry">
+        <label class="ashby-application-form-question-title _required_q1" for="3f1c8a4d-7b2e-4e6a-9c0d-5e8f1a2b3c4d">Are you legally authorized to work in Ireland?</label>
+        <div class="_yesno_k2"><button type="button" class="_option_k2">Yes</button><button type="button" class="_option_k2">No</button></div>
+        <input type="hidden" name="3f1c8a4d-7b2e-4e6a-9c0d-5e8f1a2b3c4d" value=""></div>
+      <div class="ashby-application-form-field-entry">
+        <label class="ashby-application-form-question-title" for="c2d4e6f8-1a3b-4c5d-8e7f-9a0b1c2d3e4f">Have you worked at Ashby before?</label>
+        <div class="_yesno_k2"><button type="button" class="_option_k2">Yes</button><button type="button" class="_option_k2">No</button></div>
+        <input type="hidden" name="c2d4e6f8-1a3b-4c5d-8e7f-9a0b1c2d3e4f" value=""></div>
+      <div class="ashby-application-form-field-entry">
+        <label class="ashby-application-form-question-title _required_q1" id="7d8e9f0a-label" for="7d8e9f0a-1b2c-4d3e-8f4a-5b6c7d8e9f0a">Which office would you prefer?</label>
+        <div class="_select_v"><div class="_value_v"></div>
+          <input id="7d8e9f0a-1b2c-4d3e-8f4a-5b6c7d8e9f0a" role="combobox" type="text" autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-labelledby="7d8e9f0a-label" aria-required="true" placeholder="Start typing..."></div>
+        <div id="7d8e9f0a-listbox" role="listbox" hidden><div role="option">Dublin</div><div role="option">London</div><div role="option">Remote (EMEA)</div></div>
+        <input type="hidden" name="7d8e9f0a-1b2c-4d3e-8f4a-5b6c7d8e9f0a" value=""></div>
+      <div class="ashby-application-form-field-entry">
+        <label class="ashby-application-form-question-title _required_q1" for="e5f6a7b8-c9d0-4e1f-8a2b-3c4d5e6f7a8b">Why Ashby?</label>
+        <textarea id="e5f6a7b8-c9d0-4e1f-8a2b-3c4d5e6f7a8b" name="e5f6a7b8-c9d0-4e1f-8a2b-3c4d5e6f7a8b" required placeholder="Type here..."></textarea></div>
+      <div class="ashby-application-form-field-entry">
+        <label class="ashby-application-form-question-title" for="a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d">Portfolio (PDF)</label>
+        <div class="_fileInput_x"><button type="button">Upload File</button>
+          <input id="a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" name="a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" type="file" style="display:none"></div></div>
+    </div>
+    <button type="submit" class="ashby-application-form-submit-button">Submit Application</button>
+  </div>
+</div>
+<script>
+  // Minimal stand-ins for Ashby's React widgets.
+  for (const box of document.querySelectorAll("._yesno_k2")) {
+    const hidden = box.parentElement.querySelector("input[type=hidden]");
+    for (const b of box.querySelectorAll("button")) b.addEventListener("click", () => {
+      for (const o of box.querySelectorAll("button")) { o.classList.remove("_active_k2"); o.setAttribute("aria-pressed", "false"); }
+      b.classList.add("_active_k2"); b.setAttribute("aria-pressed", "true");
+      hidden.value = b.textContent === "Yes" ? "true" : "false";
+    });
+  }
+  for (const input of document.querySelectorAll("input[role=combobox]")) {
+    const entry = input.closest(".ashby-application-form-field-entry");
+    const list = entry.querySelector("[role=listbox]");
+    const shown = entry.querySelector("._value_v");
+    const hidden = entry.querySelector("input[type=hidden]");
+    const open = (o) => { list.hidden = !o; input.setAttribute("aria-expanded", String(o));
+      o ? input.setAttribute("aria-controls", list.id) : input.removeAttribute("aria-controls"); };
+    input.addEventListener("click", () => open(list.hidden));
+    input.addEventListener("keydown", (e) => { if (e.key === "Escape") open(false); });
+    input.addEventListener("blur", () => { input.value = ""; }); // typed text never becomes a value
+    for (const opt of list.querySelectorAll("[role=option]")) {
+      opt.addEventListener("mousedown", (e) => e.preventDefault());
+      opt.addEventListener("click", () => { hidden.value = shown.textContent = opt.textContent; input.value = ""; open(false); });
+    }
+  }
+  // Client-side submit: validate, POST, then swap the form for the success message.
+  document.querySelector(".ashby-application-form-submit-button").addEventListener("click", async () => {
+    const container = document.querySelector(".ashby-application-form-container");
+    const empty = [...container.querySelectorAll("[required]")].some((i) => (i.type === "file" ? !i.files.length : !i.value));
+    if (empty) { container.querySelector(".ashby-application-form-submit-button").insertAdjacentHTML("beforebegin", "<p class='error'>Missing entry for required field</p>"); return; }
+    await fetch(window.submitTo || "/ashby/submit", { method: "POST", body: new FormData() });
+    if (window.submitTo) return; // the server "rejected" it: the form stays
+    container.outerHTML = "<div class='ashby-application-form-success-container'><h2>Success</h2>"
+      + "<p>Your application was successfully submitted. We'll contact you if there are next steps.</p></div>";
+  });
+</script>
+</body>
+</html>
